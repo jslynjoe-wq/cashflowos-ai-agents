@@ -1,4 +1,6 @@
-import { getRecords, getFunnel, rm } from '@/lib/records'
+import { getRecords, rm } from '@/lib/records'
+import { getPipeline } from '@/lib/stages'
+import { getLastSync } from '@/lib/ghl-sync'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import FunnelBar from '@/app/_components/FunnelBar'
 import Stat from '@/app/_components/Stat'
@@ -18,8 +20,8 @@ async function proposedCount(): Promise<number> {
 }
 
 export default async function Dashboard() {
-  const [rows, waiting] = await Promise.all([getRecords(), proposedCount()])
-  const funnel = getFunnel(rows)
+  const [rows, waiting, last] = await Promise.all([getRecords(), proposedCount(), getLastSync()])
+  const pipeline = getPipeline(rows, last.stages)
 
   // ── The Money row ───────────────────────────────────────────────
   const sum = (cat: string, statuses?: string[]) =>
@@ -36,12 +38,24 @@ export default async function Dashboard() {
   return (
     <>
       <h1 className="ph">Dashboard</h1>
-      <p className="cap">The river, the money, and what needs your YES.</p>
+      <p className="cap">Your leads, the money, and what needs your YES.</p>
 
-      {/* Row 1 — the funnel (whole-business river) */}
-      <FunnelBar funnel={funnel} />
+      {last.failed && <div className="banner warn">⚠️ {last.failed}</div>}
 
-      {/* Row 2 — the money + the 🙋 count */}
+      {/* Row 1 — who to chase */}
+      <p className="rowlabel">Your Leads</p>
+      <div className="grid">
+        <Stat label="Open leads" value={pipeline.open} href="/leads" />
+        <Stat label="Pipeline value" value={rm(pipeline.openValue)} />
+        <Stat label="🧱 Stuck (objection / no reply)" value={pipeline.stuck} yes={pipeline.stuck > 0} href="/leads" />
+        <Stat label="RM stuck" value={rm(pipeline.stuckValue)} />
+        <Stat label="Oldest stuck" value={pipeline.oldestStuckDays == null ? '—' : `${pipeline.oldestStuckDays} days`} />
+      </div>
+
+      {/* Row 2 — every GHL stage, in board order */}
+      <FunnelBar pipeline={pipeline} syncedAt={last.at} />
+
+      {/* Row 3 — the money + the 🙋 count */}
       <p className="rowlabel">The Money</p>
       <div className="grid">
         <Stat label="Cash In" value={rm(cashIn)} />
