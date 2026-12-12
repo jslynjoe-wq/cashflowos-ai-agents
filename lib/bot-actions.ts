@@ -54,18 +54,14 @@ export const BOT_ACTION_TOOLS = [
   {
     name: 'add_lead',
     description:
-      'Add a new lead to the pipeline. Reversible, so it just does it (🟢) with an /undo. ' +
+      'Add a new lead to THIS app only (it lands in the "Hot" column; GoHighLevel is not changed — tell the ' +
+      'owner to also add it in GHL if it should stay). Reversible, so it just does it (🟢) with an /undo. ' +
       'Use for "add lead Angela, RM8000, ig", "new lead: Koperasi ABC".',
     input_schema: {
       type: 'object' as const,
       properties: {
         name: { type: 'string', description: 'Lead / person / company name.' },
         value: { type: 'number', description: 'Optional deal value in RM.' },
-        stage: {
-          type: 'string',
-          enum: ['new', 'contacted', 'appointment', 'closed', 'nurture'],
-          description: 'Optional starting stage. Default new.',
-        },
         source: { type: 'string', description: 'Optional where it came from (ig, referral, ad).' },
       },
       required: ['name'],
@@ -103,17 +99,13 @@ export const BOT_ACTION_TOOLS = [
   {
     name: 'update_lead_status',
     description:
-      'Move a lead to a new pipeline stage. Pipeline truth → asks first (🟡 Approve). ' +
-      'Use for "move Angela to appointment", "mark Koochester closed".',
+      'Move a lead to a new stage. Leads synced from GoHighLevel can only be moved in GHL or on the ' +
+      'Sales Admin tab (this tool will say so). Use for "move Angela to Ready to pay".',
     input_schema: {
       type: 'object' as const,
       properties: {
         lead: { type: 'string', description: 'Lead / customer name to match.' },
-        stage: {
-          type: 'string',
-          enum: ['new', 'contacted', 'appointment', 'closed', 'nurture'],
-          description: 'The stage to move them to.',
-        },
+        stage: { type: 'string', description: 'The GHL stage name to move them to, e.g. "Ready to pay".' },
       },
       required: ['lead', 'stage'],
     },
@@ -202,14 +194,14 @@ export async function runBotAction(name: string, input: any, ctx: BotActionCtx):
       const done = await runAutopilot('add-lead', {
         op: 'insert', category: 'lead', title: nm,
         amount: Number.isFinite(value) ? value : 0,
-        status: input?.stage || 'new',
-        meta: { customer: nm, source: input?.source || undefined },
+        status: 'Hot',
+        meta: { customer: nm, source: input?.source || undefined, stage_pos: 0 },
         idempotencyKey: randomUUID(),
       })
       if (!done) return JSON.stringify({ status: 'noop', message: 'Already added.' })
       return JSON.stringify({
         status: 'added', zone: 'green', record_id: done.row.id, lead: nm,
-        value: Number.isFinite(value) ? rm(value) : null, stage: input?.stage || 'new',
+        value: Number.isFinite(value) ? rm(value) : null, stage: 'Hot',
         undo: `/undo-${done.row.id}`, tell_user: 'Added the lead (autopilot). Offer the /undo id.',
       })
     }
@@ -257,15 +249,22 @@ export async function runBotAction(name: string, input: any, ctx: BotActionCtx):
 
     // ---- 🟡 update_lead_status — resolve, then ask first. ----
     if (name === 'update_lead_status') {
-      const stage = String(input?.stage || '').toLowerCase()
-      const valid = ['new', 'contacted', 'appointment', 'closed', 'nurture']
-      if (!valid.includes(stage)) return JSON.stringify({ status: 'error', message: `Stage must be one of ${valid.join(', ')}.` })
+      const stage = String(input?.stage || '').trim()
+      if (!stage) return JSON.stringify({ status: 'error', message: 'Which stage?' })
       const matches = matchRows(rows, 'lead', String(input?.lead || ''))
       if (matches.length === 0) return JSON.stringify({ status: 'not_found', message: `No lead matching "${input?.lead}".` })
       if (matches.length > 1) {
         return JSON.stringify({ status: 'ambiguous', message: 'Which lead?', candidates: matches.slice(0, 5).map(r => ({ id: r.id, name: r.meta?.customer || r.title, stage: r.status })) })
       }
       const lead = matches[0]
+      if (lead.source === 'ghl' || lead.meta?.opportunity_id) {
+        return JSON.stringify({
+          status: 'use_ghl',
+          message:
+            `${lead.title} lives in GoHighLevel (now: ${lead.status}). Move them in GHL or on the Sales Admin tab ` +
+            `(More → 🎯 Sales Admin → Move to). The app picks it up at the next sync (daily 9am, or Leads → Sync now).`,
+        })
+      }
       const row = await proposeAndNotify({
         agentKey: 'lead-status',
         idempotencyKey: randomUUID(),

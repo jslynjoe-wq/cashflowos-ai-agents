@@ -1,6 +1,7 @@
 import 'server-only'
 import type { Rec } from './records'
-import { rm, todayISO, getFunnel } from './records'
+import { rm, todayISO } from './records'
+import { getPipeline, isOpen, isWon, isStuck, objectionOf, stageOf, stageSince, daysSince } from './stages'
 
 // 🔒 Don't edit — this keeps your robot safe.
 // The Jarvis bot's HANDS. Instead of dumping your whole table into the prompt,
@@ -43,23 +44,24 @@ export const BOT_TOOLS = [
   {
     name: 'get_funnel',
     description:
-      'The whole-business funnel/pipeline: Views → Leads → Appointments → Closed → Nurture, with ' +
-      'stage-to-stage conversion %, plus total open-pipeline RM value. Use for "how\'s my pipeline?", ' +
-      '"pipeline value?", "how many leads / appointments?".',
+      'The owner\'s CM1D Hot Leads pipeline, synced daily from GoHighLevel: every GHL stage in board order ' +
+      'with lead count + RM value, plus open / stuck (objection or no reply) / paid totals. Use for ' +
+      '"how\'s my pipeline?", "pipeline value?", "how many leads in X?". Always use the exact GHL stage names.',
     input_schema: { type: 'object' as const, properties: {} },
   },
   {
     name: 'list_leads',
     description:
-      'List leads, optionally filtered by stage. Each lead has a deal value (RM), stage, and next step. ' +
-      'Use for "show me open leads", "who\'s at appointment stage?", "what did we close?".',
+      'List leads, optionally filtered. Each lead has its GHL stage, deal value (RM), objection and days in ' +
+      'stage (longest-waiting first). Use for "show me open leads", "who is stuck on money?", "who is ready to pay?".',
     input_schema: {
       type: 'object' as const,
       properties: {
         stage: {
           type: 'string',
-          enum: ['new', 'contacted', 'appointment', 'closed', 'nurture', 'open'],
-          description: 'Optional. "open" = still in play (new/contacted/appointment). Omit for all.',
+          description:
+            'Optional. "open" = still in play, "stuck" = any objection or no reply, "paid" = won, ' +
+            'or (part of) a GHL stage name, e.g. "Objection: Money", "money", "Ready to pay", "Hot". Omit for all.',
         },
       },
     },
@@ -118,7 +120,8 @@ export const BOT_TOOLS = [
   {
     name: 'attention_today',
     description:
-      'The daily triage in one call: overdue invoices + tasks due today + proposals waiting for a YES. ' +
+      'The daily triage in one call: leads ready to pay (close first) + leads stuck on an objection / no reply ' +
+      '(longest-waiting first, with GHL stage + RM) + overdue invoices + tasks due today + proposals waiting for a YES. ' +
       'Use for "what needs my attention today?", "what should I look at?".',
     input_schema: { type: 'object' as const, properties: {} },
   },
@@ -170,7 +173,7 @@ export const BOT_TOOLS = [
 const sum = (rows: Rec[]) => rows.reduce((s, r) => s + Number(r.amount || 0), 0)
 const PAID = new Set(['paid', 'done', 'closed', 'reversed'])
 // A lead that has left the open pipeline (won or dropped) — excluded from pipeline value.
-const CLOSED_LOST = new Set(['closed', 'nurture', 'lost', 'reversed'])
+const CLOSED_LOST = { has: (s: string) => !isOpen(s) } // won or lost — not open pipeline
 // Whole days a due date is past today (>=0).
 const daysLate = (due: string, today: string) =>
   Math.max(0, Math.floor((Date.parse(today) - Date.parse(due)) / 86_400_000))
@@ -245,45 +248,49 @@ export function runBotTool(name: string, input: any, rows: Rec[]): string {
           amount: r.amount,
           due_date: r.due_date,
           ...r.meta,
+          phone: undefined, // phone numbers never go to the AI
+          contact_id: undefined,
         }))
       return JSON.stringify({ count: hits.length, results: hits })
     }
 
     if (name === 'get_funnel') {
-      const f = getFunnel(rows)
-      const openLeads = rows.filter(r => r.category === 'lead' && !CLOSED_LOST.has((r.status || '').toLowerCase()))
-      const pipelineValue = sum(openLeads)
+      const p = getPipeline(rows)
       return JSON.stringify({
-        funnel: {
-          views: f.views, leads: f.leads, appointments: f.appointments,
-          closed: f.closed, nurture: f.nurture,
-        },
-        conversion_pct: f.pct,
-        open_pipeline_value: pipelineValue,
-        display: { open_pipeline_value: rm(pipelineValue) },
+        source: 'GoHighLevel CM1D Hot Leads (synced daily)',
+        stages: p.stages.map(s => ({ stage: s.name, leads: s.count, value: rm(s.value) })),
+        open_leads: p.open,
+        open_pipeline_value: rm(p.openValue),
+        stuck_objection_or_no_reply: p.stuck,
+        stuck_value: rm(p.stuckValue),
+        paid_last_90_days: p.won,
+        paid_value: rm(p.wonValue),
+        oldest_stuck_days: p.oldestStuckDays,
       })
     }
 
     if (name === 'list_leads') {
-      const stage = String(input?.stage || '').toLowerCase()
+      const q = String(input?.stage || '').toLowerCase().trim()
       const leads = rows.filter(r => r.category === 'lead')
-      const pick =
-        stage === 'open'
-          ? leads.filter(r => ['new', 'contacted', 'appointment'].includes((r.status || '').toLowerCase()))
-          : stage
-            ? leads.filter(r => (r.status || '').toLowerCase() === stage)
-            : leads
+      const pick = !q
+        ? leads
+        : q === 'open'
+          ? leads.filter(r => isOpen(stageOf(r)))
+          : q === 'stuck'
+            ? leads.filter(r => isStuck(stageOf(r)))
+            : q === 'paid' || q === 'won' || q === 'closed'
+              ? leads.filter(r => isWon(stageOf(r)))
+              : leads.filter(r => stageOf(r).toLowerCase().includes(q))
       const out = pick
-        .sort((a, b) => Number(b.amount || 0) - Number(a.amount || 0))
         .map(r => ({
-          name: r.meta?.customer || r.title,
-          stage: r.status,
-          value: r.amount,
-          value_display: rm(r.amount),
-          next: r.meta?.next || null,
-          due_date: r.due_date,
+          name: r.title,
+          stage: stageOf(r),
+          objection: objectionOf(stageOf(r)),
+          value: rm(r.amount),
+          days_in_stage: daysSince(stageSince(r)),
         }))
-      return JSON.stringify({ count: out.length, total_value: rm(sum(pick)), leads: out })
+        .sort((a, b) => (b.days_in_stage ?? 0) - (a.days_in_stage ?? 0))
+      return JSON.stringify({ count: out.length, total_value: rm(sum(pick)), leads: out.slice(0, 40), truncated: out.length > 40 })
     }
 
     if (name === 'list_owed' || name === 'list_overdue_invoices') {
@@ -352,16 +359,18 @@ export function runBotTool(name: string, input: any, rows: Rec[]): string {
       const people = rows.filter(
         r =>
           r.category === 'customer' ||
-          (r.category === 'lead' && ['contacted', 'nurture'].includes((r.status || '').toLowerCase())),
+          (r.category === 'lead' && isOpen(stageOf(r))),
       )
       const out = people
         .map(r => {
           // Accept either meta key — last_contact (new) or last_touch (V1/real data).
-          const last = r.meta?.last_contact || r.meta?.last_touch || r.created_at?.slice(0, 10) || null
+          const last = r.meta?.last_contact || r.meta?.last_touch || r.meta?.stage_since || r.created_at?.slice(0, 10) || null
           const days = last ? Math.floor((today - Date.parse(last)) / 86_400_000) : 999
           return {
             name: r.meta?.customer || r.title,
             company: r.meta?.company || null,
+            stage: r.category === 'lead' ? stageOf(r) : null,
+            value: r.category === 'lead' ? rm(r.amount) : null,
             last_contact: last,
             days_since_contact: days,
             next: r.meta?.next || null,
@@ -373,7 +382,7 @@ export function runBotTool(name: string, input: any, rows: Rec[]): string {
     }
 
     if (name === 'pending_vs_won') {
-      const wonLeads = sum(rows.filter(r => r.category === 'lead' && (r.status || '').toLowerCase() === 'closed'))
+      const wonLeads = sum(rows.filter(r => r.category === 'lead' && isWon(stageOf(r))))
       const paidIn = sum(rows.filter(r => r.category === 'cash_in' && PAID.has((r.status || '').toLowerCase())))
       const openPipe = sum(
         rows.filter(r => r.category === 'lead' && !CLOSED_LOST.has((r.status || '').toLowerCase())),
@@ -399,13 +408,23 @@ export function runBotTool(name: string, input: any, rows: Rec[]): string {
       const tasksToday = rows
         .filter(r => r.category === 'task' && !PAID.has((r.status || '').toLowerCase()) && r.due_date && r.due_date <= today)
         .map(r => ({ task: r.title, owner: r.meta?.owner || null, due_date: r.due_date }))
+      const stuckLeads = rows
+        .filter(r => r.category === 'lead' && isStuck(stageOf(r)))
+        .map(r => ({ lead: r.title, stage: stageOf(r), value: rm(r.amount), days_in_stage: daysSince(stageSince(r)) ?? 0 }))
+        .sort((a, b) => b.days_in_stage - a.days_in_stage)
+      const readyToPay = rows
+        .filter(r => r.category === 'lead' && /ready to pay|hrdc/i.test(stageOf(r)))
+        .map(r => ({ lead: r.title, stage: stageOf(r), value: rm(r.amount), days_in_stage: daysSince(stageSince(r)) ?? 0 }))
       return JSON.stringify({
+        ready_to_pay_close_these_first: readyToPay,
+        stuck_leads_longest_first: stuckLeads.slice(0, 10),
+        stuck_leads_total: stuckLeads.length,
         overdue_invoices: overdueInv,
         tasks_due_today: tasksToday,
         // waiting_approvals is filled by the caller (needs an async DB read); the
         // owner also sees them in the app + the morning brief.
         note: 'Proposals waiting for your YES are in the Approvals tab and your morning brief.',
-        summary_counts: { overdue_invoices: overdueInv.length, tasks_due_today: tasksToday.length },
+        summary_counts: { ready_to_pay: readyToPay.length, stuck_leads: stuckLeads.length, overdue_invoices: overdueInv.length, tasks_due_today: tasksToday.length },
       })
     }
 

@@ -13,6 +13,8 @@ export type Rec = {
   notes: string | null
   meta: Record<string, any>
   created_at: string
+  source?: string | null      // where it came from: ghl | drive | telegram | null (typed in)
+  external_id?: string | null // its id there, so daily syncs update instead of duplicating
 }
 
 // The 7 categories that make up a complete generic business. Each tab owns one
@@ -20,9 +22,7 @@ export type Rec = {
 export const CATEGORIES = ['cash_in', 'cash_out', 'lead', 'customer', 'content', 'task', 'doc'] as const
 export type Category = (typeof CATEGORIES)[number]
 
-// The lead funnel stages, in order. A lead's `status` moves down this ladder.
-// ('new' and 'contacted' are both "top of funnel" and count together as Leads.)
-export const LEAD_STAGES = ['new', 'contacted', 'appointment', 'closed', 'nurture'] as const
+// A lead's `status` is its GoHighLevel stage name (see lib/stages.ts + lib/ghl-sync.ts).
 
 // Every tab calls this, then filters in its own way.
 export async function getRecords(): Promise<Rec[]> {
@@ -64,45 +64,4 @@ export async function getPendingCount(): Promise<number> {
   return count ?? 0
 }
 
-// ============================================================
-// THE FUNNEL — the whole-business river the Dashboard + morning brief show.
-// Views → Leads → Appointments → Closed → Nurture.
-//   • views        = sum of every `content` row's meta.views
-//   • leads        = leads still at the top (status new OR contacted)
-//   • appointments = leads at status 'appointment'
-//   • closed       = leads at status 'closed'
-//   • nurture      = leads at status 'nurture'
-//   • pct[]        = stage-to-stage conversion %, one entry BETWEEN each pair of
-//                    the 5 stages (so 4 numbers: views→leads, leads→appts,
-//                    appts→closed, closed→nurture). 0 when the upstream stage is 0.
-// ============================================================
-export type Funnel = {
-  views: number
-  leads: number
-  appointments: number
-  closed: number
-  nurture: number
-  pct: number[]
-}
-
-export function getFunnel(rows: Rec[]): Funnel {
-  const leadRows = rows.filter(r => r.category === 'lead')
-  const countStatus = (...statuses: string[]) =>
-    leadRows.filter(r => statuses.includes((r.status || '').toLowerCase())).length
-
-  const views = rows
-    .filter(r => r.category === 'content')
-    .reduce((sum, r) => sum + Number(r.meta?.views || 0), 0)
-  const leads = countStatus('new', 'contacted')
-  const appointments = countStatus('appointment')
-  const closed = countStatus('closed')
-  const nurture = countStatus('nurture')
-
-  const stages = [views, leads, appointments, closed, nurture]
-  const pct: number[] = []
-  for (let i = 0; i < stages.length - 1; i++) {
-    // Conversion from this stage to the next. Guard divide-by-zero → 0%.
-    pct.push(stages[i] > 0 ? Math.round((stages[i + 1] / stages[i]) * 100) : 0)
-  }
-  return { views, leads, appointments, closed, nurture, pct }
-}
+// The lead pipeline (your GHL stages, in board order) lives in lib/stages.ts.
