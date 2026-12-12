@@ -1,13 +1,16 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { sendMessage } from '@/lib/telegram'
-import { getRecords, getFunnel, rm, todayISO, type Rec } from '@/lib/records'
+import { getRecords, rm, todayISO, type Rec } from '@/lib/records'
+import { getPipeline, isStuck, stageOf, stageSince, daysSince, type Pipeline } from '@/lib/stages'
+import { syncGhlLeads, getLastSync } from '@/lib/ghl-sync'
 import { propose, proposeAndNotify, runAutopilot } from '@/lib/actions'
 import { SCHEDULED, type ProposalDraft } from '@/agents/registry'
 
 // 🔒 Don't edit — this keeps your robot safe.
 // THE ONE daily cron (Vercel Hobby allows 2; we ship 1, reserve the other).
-// It runs three things in order, once a day:
+// It runs these in order, once a day:
+//   ⓪ the GHL → Supabase lead sync (so everything below uses today's pipeline),
 //   ① the merged morning brief — the SAME two rows as the Dashboard: the funnel
 //      (your whole-business river) + the money row + the 🙋 "needs your YES" count,
 //   ② an optional Jarvis-Oyen narrative (only if ANTHROPIC_API_KEY is set), then
@@ -45,6 +48,8 @@ export async function GET(req: Request) {
   if (!authed) return new Response('forbidden', { status: 401 })
 
   const today = todayISO()
+  // ⓪ Pull today's leads from GHL first. A failed sync never blocks the brief.
+  const sync = await syncGhlLeads()
   const rows = await getRecords()
 
   // ① THE MONEY ROW (mirrors the Dashboard).
@@ -52,8 +57,9 @@ export async function GET(req: Request) {
   const cashOut = sum(rows.filter((r) => r.category === 'cash_out'))
   const owed = sum(rows.filter((r) => r.category === 'cash_in' && !PAID.has((r.status || '').toLowerCase())))
 
-  // ① THE FUNNEL (the whole-business river) — same aggregator the Dashboard uses.
-  const f = getFunnel(rows)
+  // ① THE PIPELINE — your GHL stages, same aggregator the Dashboard uses.
+  const last = await getLastSync()
+  const f = getPipeline(rows, last.stages)
 
   // ① THE 🙋 COUNT + LIST — proposals still waiting on a human YES.
   let proposed: { agent_key: string; payload: any }[] = []
@@ -65,7 +71,7 @@ export async function GET(req: Request) {
     proposed = (data ?? []) as any[]
   }
 
-  const brief = buildBrief(f, { cashIn, cashOut, owed }, proposed)
+  const brief = buildBrief(f, rows, { cashIn, cashOut, owed }, proposed, sync.ok ? null : sync.message)
 
   // ② Optional Jarvis-Oyen narrative — a warm chief-of-staff paragraph. Only when a
   //    key is set; its absence NEVER blocks the mandated brief above.
@@ -125,6 +131,7 @@ export async function GET(req: Request) {
 
   return Response.json({
     ok: true,
+    sync: sync.message,
     sent,
     recipients: to.length,
     needs_yes: proposed.length,
@@ -135,17 +142,31 @@ export async function GET(req: Request) {
 // The mandated brief text — the funnel, the money, and what needs a YES. Plain,
 // deterministic, and always available (no API key required).
 function buildBrief(
-  f: ReturnType<typeof getFunnel>,
+  f: Pipeline,
+  rows: Rec[],
   money: { cashIn: number; cashOut: number; owed: number },
   proposed: { agent_key: string; payload: any }[],
+  syncError: string | null,
 ): string {
-  const p = (i: number) => (f.pct[i] != null ? `${f.pct[i]}%` : '—')
+  // Your GHL pipeline: headline + the busiest stages + the 3 longest-stuck leads.
+  const stageLines = f.stages
+    .filter((s) => s.count > 0)
+    .map((s) => `• ${s.name}: <b>${s.count}</b>${s.value ? ` (${rm(s.value)})` : ''}`)
+    .join('\n')
+  const oldest = rows
+    .filter((r) => r.category === 'lead' && isStuck(stageOf(r)))
+    .map((r) => ({ r, d: daysSince(stageSince(r)) ?? 0 }))
+    .sort((a, b) => b.d - a.d)
+    .slice(0, 3)
+    .map(({ r, d }) => `• ${r.title} — ${stageOf(r)}, ${d}d${r.amount ? `, ${rm(r.amount)}` : ''}`)
+    .join('\n')
   const funnelLine =
-    `👀 ${f.views} Views → ${p(0)} → ` +
-    `🎯 ${f.leads} Leads → ${p(1)} → ` +
-    `📅 ${f.appointments} Appts → ${p(2)} → ` +
-    `✅ ${f.closed} Closed → ${p(3)} → ` +
-    `🔁 ${f.nurture} Nurture`
+    `🎯 <b>${f.open}</b> open leads · ${rm(f.openValue)}\n` +
+    `🧱 <b>${f.stuck}</b> stuck (objection / no reply) · ${rm(f.stuckValue)}` +
+    (f.won ? `\n✅ <b>${f.won}</b> paid (90 days) · ${rm(f.wonValue)}` : '') +
+    (stageLines ? `\n\n${stageLines}` : '') +
+    (oldest ? `\n\n<b>Chase first</b> (longest stuck)\n${oldest}` : '') +
+    (syncError ? `\n\n⚠️ ${syncError}` : '')
 
   const net = money.cashIn - money.cashOut
   const moneyLine =
@@ -173,7 +194,7 @@ function buildBrief(
 
   return (
     `☀️ <b>ELLA OS — morning brief</b>\n\n` +
-    `<b>The river</b>\n${funnelLine}\n\n` +
+    `<b>Your pipeline</b>\n${funnelLine}\n\n` +
     `<b>The money</b>\n${moneyLine}\n\n` +
     `<b>Needs you</b>\n${ask}`
   )
@@ -188,6 +209,8 @@ async function chiefOfStaff(rows: Rec[], today: string): Promise<string | null> 
     amount: r.amount,
     due_date: r.due_date,
     ...r.meta,
+    phone: undefined, // never send phone numbers to the AI
+    contact_id: undefined,
   }))
   const system =
     `You are Jarvis Oyen, a sharp, warm chief of staff for a small business. Today is ${today}. ` +
