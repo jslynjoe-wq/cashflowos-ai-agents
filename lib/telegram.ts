@@ -64,21 +64,35 @@ export async function downloadFileBytes(filePath: string): Promise<Buffer | null
 export type InlineButton = { text: string; callback_data: string }
 export type InlineKeyboard = InlineButton[][]
 
-export async function sendMessage(chatId: string | number, text: string) {
+// Escape text for Telegram HTML (names, notes, anything from data).
+export const esc = (s: unknown) =>
+  String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+// Returns true when Telegram accepted the message. If the HTML is rejected
+// (a stray tag or "&"), it retries once as plain text so the message still lands.
+export async function sendMessage(chatId: string | number, text: string): Promise<boolean> {
   const url = api('sendMessage')
   if (!url) {
     console.warn('[CFO] TELEGRAM_BOT_TOKEN not set yet — skipping sendMessage.')
-    return
+    return false
   }
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML' }),
-  })
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    console.error('[CFO] Telegram sendMessage failed:', body.description || res.status)
-  }
+  const post = (body: Record<string, unknown>) =>
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, disable_web_page_preview: true, ...body }),
+    })
+  const res = await post({ text, parse_mode: 'HTML' })
+  if (res.ok) return true
+  const body = await res.json().catch(() => ({}))
+  console.error('[CFO] Telegram sendMessage failed:', body.description || res.status)
+  const plain = text
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+    .slice(0, 4000)
+  const retry = await post({ text: plain })
+  if (!retry.ok) console.error('[CFO] Telegram plain-text retry failed:', retry.status)
+  return retry.ok
 }
 
 // Send a message with Approve/Reject (or any) inline buttons. RETURNS the sent

@@ -38,6 +38,7 @@ async function ghl(path: string, init?: RequestInit) {
   const res = await fetch(BASE + path, {
     ...init,
     cache: 'no-store',
+    signal: AbortSignal.timeout(20_000), // never let a slow GHL hang the daily job
     headers: {
       Authorization: `Bearer ${GHL_KEY()}`,
       Version: '2021-07-28',
