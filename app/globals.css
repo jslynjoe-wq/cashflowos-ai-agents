@@ -286,3 +286,30 @@ code {
 
 /* ---- Two-row dashboard: money row lives in .grid; funnel above it ---- */
 .rowlabel { font-size: 13px; color: var(--ink-soft); font-weight: 600; margin: 0 0 10px; }
+
+/* ── Sales Admin (objection tracker) ── */
+.sh { font-size: 16px; font-weight: 700; margin: 28px 0 12px; color: var(--ink); }
+.dim { color: var(--dim); font-weight: 400; }
+.sm { font-size: 12px; }
+.obj-list { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-13); padding: 6px 0; }
+.obj-row { display: grid; grid-template-columns: minmax(120px, 220px) 1fr 40px 100px; gap: 12px; align-items: center; padding: 9px 16px; color: var(--ink); text-decoration: none; font-size: 14px; }
+.obj-row:hover { background: var(--paper-2); }
+.obj-bar { height: 10px; background: var(--paper-2); border-radius: 6px; overflow: hidden; }
+.obj-bar span { display: block; height: 100%; background: var(--clay); border-radius: 6px; }
+.obj-n { font-weight: 700; text-align: right; }
+.obj-v { color: var(--ink-soft); text-align: right; }
+.move { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.move select { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line-2); border-radius: var(--r-8); background: var(--card); color: var(--ink); max-width: 210px; }
+.btn.sm { padding: 6px 12px; font-size: 13px; }
+.move-msg { font-size: 12px; color: var(--ink-soft); }
+.stage-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.stage-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-13); padding: 14px 16px; }
+.stage-title { font-weight: 700; margin: 0 0 8px; }
+.stage-row { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.stage-row:last-child { border-bottom: none; }
+.stage-row.is-obj { color: var(--clay-deep); font-weight: 600; }
+.stage-row.zero { color: var(--dim); font-weight: 400; }
+@media (max-width: 768px) {
+  .obj-row { grid-template-columns: 1fr 34px 80px; }
+  .obj-bar { grid-column: 1 / -1; grid-row: 2; }
+}
