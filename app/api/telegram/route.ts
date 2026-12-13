@@ -16,6 +16,9 @@ import { readImage, type VisionResult } from '@/lib/vision'
 import { BOT_TOOLS, runBotTool } from '@/lib/bot-tools'
 import { BOT_ACTION_TOOLS, ACTION_TOOL_NAMES, runBotAction } from '@/lib/bot-actions'
 import { SCHEDULED } from '@/agents/registry'
+import { TEAM, DEPARTMENTS, LEADER } from '@/agents/team-meta'
+import { runTeamAgent } from '@/agents/team'
+import { setSetting } from '@/lib/settings'
 import { jarvisIdentity, jarvisName } from '@/jarvis/config'
 import { logRun } from '@/lib/runs'
 
@@ -73,7 +76,8 @@ const HELP_CARD =
   `I can also <b>DO</b> things — "log RM45 Grab", "add task chase supplier Friday", ` +
   `"add lead Angela 8000", "mark ABC invoice paid", "move Koochester to appointment".\n` +
   `Small stuff I just do (reply <code>/undo-&lt;id&gt;</code> to reverse). Money stuff I propose ` +
-  `and YOU tap ✅ Approve. I never message your customers.`
+  `and YOU tap ✅ Approve. I never message your customers.\n\n` +
+  `👥 <b>Your AI team</b> — /team shows all 8. Try /lead_followup · /poster_designer &lt;idea&gt; · /post_scheduler`
 
 // Open this route in a browser to confirm your env is wired (reveals only WHETHER
 // each value exists, never the values themselves).
@@ -240,6 +244,48 @@ async function handleMessage(msg: any): Promise<Response> {
     const res = await undoAction(Number(undoMatch[1]))
     await sendMessage(chatId, res.message)
     return Response.json({ ok: true })
+  }
+
+  // /team — the org chart and every agent's command.
+  if (/^\/team(@\w+)?$/i.test(text)) {
+    const lines = DEPARTMENTS.map(d =>
+      `<b>${d.label}</b>\n` +
+        TEAM.filter(a => a.dept === d.key)
+          .map(a => `${a.emoji} ${a.label} — /${a.key.replace(/-/g, '_')}${a.argHint ? ` &lt;${a.argHint}&gt;` : ''}\n   <i>${a.when}</i>`)
+          .join('\n'),
+    )
+    await sendMessage(chatId, `👥 <b>${LEADER.org} — AI team</b>\n👑 ${LEADER.name} · ${LEADER.title}\n\n${lines.join('\n\n')}`)
+    return Response.json({ ok: true })
+  }
+
+  // /setsheet <Apps Script web app URL> — connect the attendee Google Sheet (owner only).
+  const sheetCmd = text.match(/^\/setsheet(@\w+)?\s+(\S+)/i)
+  if (sheetCmd) {
+    if (!isOwner(msg.from?.id)) {
+      await sendMessage(chatId, 'Only the owner can connect the attendee sheet.')
+      return Response.json({ ok: true })
+    }
+    const url = sheetCmd[2]
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) {
+      await sendMessage(chatId, 'That does not look like an Apps Script web app URL (…/macros/s/…/exec).')
+      return Response.json({ ok: true })
+    }
+    const ok = await setSetting('attendee_sheet_url', url)
+    await sendMessage(chatId, ok ? '✅ Attendee sheet connected. Try /eventops_entry' : '⚠️ Could not save it — check the settings table.')
+    return Response.json({ ok: true })
+  }
+
+  // /<team-agent> [text] — one of the 8 Claude Malaysia agents, on demand.
+  const teamCmd = text.match(/^\/([a-z][a-z_-]*)(@\w+)?(?:\s+([\s\S]*))?$/i)
+  if (teamCmd) {
+    const key = teamCmd[1].toLowerCase().replace(/_/g, '-')
+    const agent = TEAM.find(a => a.key === key || a.key.replace(/-/g, '') === key.replace(/-/g, ''))
+    if (agent) {
+      await sendMessage(chatId, `${agent.emoji} Running <b>${agent.label}</b>…`)
+      const arg = teamCmd[3]?.trim()
+      after(() => runTeamAgent(agent.key, { chatId: String(chatId), arg }).then(() => undefined))
+      return Response.json({ ok: true })
+    }
   }
 
   // /<agent-key> — call ONE robot by name, on demand. Runs the exact same check()
