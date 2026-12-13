@@ -4,6 +4,7 @@ import { createHash } from 'crypto'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import {
   sendMessage,
+  esc,
   answerCallbackQuery,
   editMessageReplyMarkup,
   getFilePath,
@@ -249,12 +250,12 @@ async function handleMessage(msg: any): Promise<Response> {
   // /team — the org chart and every agent's command.
   if (/^\/team(@\w+)?$/i.test(text)) {
     const lines = DEPARTMENTS.map(d =>
-      `<b>${d.label}</b>\n` +
+      `<b>${esc(d.label)}</b>\n` +
         TEAM.filter(a => a.dept === d.key)
-          .map(a => `${a.emoji} ${a.label} — /${a.key.replace(/-/g, '_')}${a.argHint ? ` &lt;${a.argHint}&gt;` : ''}\n   <i>${a.when}</i>`)
+          .map(a => `${a.emoji} ${esc(a.label)} — /${a.key.replace(/-/g, '_')}${a.argHint ? ` &lt;${esc(a.argHint)}&gt;` : ''}\n   <i>${esc(a.when)}</i>`)
           .join('\n'),
     )
-    await sendMessage(chatId, `👥 <b>${LEADER.org} — AI team</b>\n👑 ${LEADER.name} · ${LEADER.title}\n\n${lines.join('\n\n')}`)
+    await sendMessage(chatId, `👥 <b>${esc(LEADER.org)} — AI team</b>\n👑 ${esc(LEADER.name)} · ${esc(LEADER.title)}\n\n${lines.join('\n\n')}`)
     return Response.json({ ok: true })
   }
 
