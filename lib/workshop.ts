@@ -47,7 +47,12 @@ export async function getPostLibrary(): Promise<{ posts: Post[]; fields: Record<
   const col = (n: string) => head.findIndex(h => h.trim().toLowerCase() === n)
   const iNo = col('post'), iT = col('title'), iTy = col('type'), iV = col('video'), iTpl = col('template')
   const fields: Record<string, string> = {}
-  for (const r of settings) if (/^\[.+\]$/.test((r[0] || '').trim())) fields[r[0].trim()] = (r[1] || '').trim()
+  // gviz can glue the header row onto the first field ("Post settings … Field [WORKSHOP DATE]"),
+  // so take the [FIELD] at the END of column A, and drop a glued "Value " prefix in column B.
+  for (const r of settings) {
+    const k = (r[0] || '').trim().match(/\[[A-Z][A-Z ]*\]$/)?.[0]
+    if (k) fields[k] = (r[1] || '').trim().replace(/^Value\s+/, '')
+  }
   return {
     posts: body
       .filter(r => Number(r[iNo]))
