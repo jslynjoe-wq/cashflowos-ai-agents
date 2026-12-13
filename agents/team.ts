@@ -48,13 +48,17 @@ const sendLine = (r: Rec, text: string, extra = '') => {
     (wa ? ` · <a href="${wa}">Send ✍️</a>` : ' · <i>no phone</i>')
 }
 
+// payLink = the link sales drafts send (your default pay link, else the Post Library's
+// [TICKET LINK]). Community posts keep the Post Library link so tracking stays separate.
 async function workshop() {
+  const links = await getSetting<PayLink[]>('pay_links', [])
+  const saved = links.find(l => l.default)?.url || links[0]?.url || ''
   try {
     const lib = await getPostLibrary()
-    return { ...lib, iso: await workshopDate(), ok: true as const }
+    return { ...lib, iso: await workshopDate(), ok: true as const, payLink: saved || lib.fields['[TICKET LINK]'] || '' }
   } catch (e) {
     console.error('[CFO] Post Library unreadable:', e)
-    return { posts: [], fields: {} as Record<string, string>, iso: await workshopDate(), ok: false as const }
+    return { posts: [], fields: {} as Record<string, string>, iso: await workshopDate(), ok: false as const, payLink: saved }
   }
 }
 
@@ -82,7 +86,7 @@ function facts(w: Awaited<ReturnType<typeof workshop>>): string {
   return [
     `Workshop: Claude Beginner 101 Workshop (CM1D) by Claude Malaysia — a hands-on build-along day, no coding needed.`,
     `Date: ${f['[WORKSHOP DATE]'] || prettyDate(w.iso)} · Time: ${f['[TIME]'] || 'TBC'} · Venue: ${f['[VENUE]'] || 'TBC'}`,
-    `Ticket link: ${f['[TICKET LINK]'] || 'ask Ariella'} · Questions: ${f['[QUESTIONS LINK]'] || ''}`,
+    `Ticket link: ${w.payLink || 'ask Ariella'} · Questions: ${f['[QUESTIONS LINK]'] || ''}`,
     `HRDC: companies registered with HRD Corp can usually claim the fee; Ariella sends the quotation/invoice they need for the claim.`,
     faq ? `FAQ post:\n${fillPost(faq.template, f, MYT(), w.iso).text}` : '',
   ].filter(Boolean).join('\n')
@@ -133,7 +137,7 @@ function pickPayLink(amount: number, links: PayLink[], fallback: string): string
 
 const leadFollowup: Runner = async ({ chatId }) => {
   const [rows, w, links] = await Promise.all([getRecords(), workshop(), getSetting<PayLink[]>('pay_links', [])])
-  const fallback = w.fields['[TICKET LINK]'] || '[PAY LINK]'
+  const fallback = w.payLink || '[PAY LINK]'
   const date = w.fields['[WORKSHOP DATE]'] || prettyDate(w.iso)
   const order = (s: string) => (/ready to pay/i.test(s) ? 0 : /pm ariella/i.test(s) ? 1 : /hrdc/i.test(s) ? 2 : 3)
   const pick = leads(rows)
@@ -157,7 +161,7 @@ const leadFollowup: Runner = async ({ chatId }) => {
   const body = pick.length
     ? pick.slice(0, 10).map(r => sendLine(r, draft(r), ` · ${esc(stageOf(r))}`)).join('\n') + (pick.length > 10 ? `\n…and ${pick.length - 10} more` : '')
     : 'Nobody is at Ready to pay / HRDC / PM / Money right now.'
-  const note = links.length ? '' : `\n\n<i>Using the ticket link from your Post Library. Send me your pay links to use those instead.</i>`
+  const note = links.length ? '' : `\n\n<i>Using the ticket link from your Post Library — add pay links to use your own.</i>`
   await sendMessage(chatId, `💰 <b>Lead Follow-up</b> — ${pick.length} to close · ${rm(total)}\n\n${body}${note}`)
   await logRun('lead-followup', 'ok', { drafts: Math.min(pick.length, 10), value: total })
   return `${pick.length} closing drafts`
@@ -365,7 +369,7 @@ const posterDesigner: Runner = async ({ chatId, arg }) => {
     sub: 'A hands-on build-along day. No coding background needed.',
     bullets: ['No coding required', 'Facilitators beside you', 'Leave with a working dashboard'],
     date: [f['[WORKSHOP DATE]'] || prettyDate(w.iso), f['[TIME]']].filter(Boolean).join(' · '),
-    cta: `Save your seat → ${(f['[TICKET LINK]'] || 'claudechallenge.com').replace(/^https?:\/\//, '').replace(/\/ticket.*$/, '')}`,
+    cta: `Save your seat → ${(w.payLink || 'claudechallenge.com').replace(/^https?:\/\//, '').replace(/\/ticket.*$/, '')}`,
     theme: 'clay',
   }
   const out = await claude(
