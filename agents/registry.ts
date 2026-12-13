@@ -39,43 +39,13 @@ export const AGENTS: AgentMeta[] = [
     emoji: '🤖',
     autonomyNote: 'Read-only Q&A over your numbers on Telegram. Answers only — never acts on money.',
   },
-  // ---- Gallery placeholders (fill from agents/gallery/*.md; all DRAFT-only) ----
   {
     key: 'overdue-invoice',
     label: 'Overdue-Invoice Chaser',
     emoji: '💸',
     autonomyNote: '🟡 Daily: drafts a chase for invoices unpaid > 7 days. You send it.',
   },
-  {
-    key: 'cold-lead',
-    label: 'Cold-Lead Follow-up',
-    emoji: '🎯',
-    autonomyNote: '🟡 Daily: drafts a nudge for leads quiet > 3 days. You send it.',
-  },
-  {
-    key: 'content-approval',
-    label: 'Content Approval',
-    emoji: '📅',
-    autonomyNote: '🟡 On new draft: asks before anything is published.',
-  },
-  {
-    key: 'leave-claim',
-    label: 'Leave / Claim Approval',
-    emoji: '🗂️',
-    autonomyNote: '🟡 On submit: always asks — HR sign-off never runs on its own.',
-  },
-  {
-    key: 'renewal-nudge',
-    label: 'Renewal Nudge',
-    emoji: '🔁',
-    autonomyNote: '🟡 Daily: drafts a reminder for policies/subscriptions expiring within 30 days.',
-  },
-  {
-    key: 'viewing-followup',
-    label: 'Viewing Follow-up',
-    emoji: '🏠',
-    autonomyNote: '🟡 After a viewing: drafts the follow-up. You send it.',
-  },
+  // The Claude Malaysia team (8 agents, 4 departments) lives in agents/team-meta.ts.
 ]
 
 // ------------------------------------------------------------
@@ -98,6 +68,7 @@ export const AGENTS: AgentMeta[] = [
 // ------------------------------------------------------------
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { logRun } from '@/lib/runs'
+import { pipelineKeeperExec, eventOpsExec } from './team-exec'
 
 export type Executor = (payload: any) => Promise<any>
 
@@ -274,6 +245,10 @@ export const EXECUTORS: Record<string, Executor> = {
   'leave-claim': (p) => draftOnly('leave-claim', p),
   'renewal-nudge': (p) => draftOnly('renewal-nudge', p),
   'viewing-followup': (p) => draftOnly('viewing-followup', p),
+  // Claude Malaysia team agents that change data (always after your YES).
+  'pipeline-keeper': (p) => pipelineKeeperExec(p),
+  'eventops-entry': (p) => eventOpsExec(p),
+  'post-scheduler': (p) => writeRecord('post-scheduler', p),
 }
 
 // ============================================================
