@@ -83,7 +83,7 @@ function facts(w: Awaited<ReturnType<typeof workshop>>): string {
     `Workshop: Claude Beginner 101 Workshop (CM1D) by Claude Malaysia — a hands-on build-along day, no coding needed.`,
     `Date: ${f['[WORKSHOP DATE]'] || prettyDate(w.iso)} · Time: ${f['[TIME]'] || 'TBC'} · Venue: ${f['[VENUE]'] || 'TBC'}`,
     `Ticket link: ${f['[TICKET LINK]'] || 'ask Ariella'} · Questions: ${f['[QUESTIONS LINK]'] || ''}`,
-    `HRDC: employers can claim it (HRDC in progress is a normal stage).`,
+    `HRDC: companies registered with HRD Corp can usually claim the fee; Ariella sends the quotation/invoice they need for the claim.`,
     faq ? `FAQ post:\n${fillPost(faq.template, f, MYT(), w.iso).text}` : '',
   ].filter(Boolean).join('\n')
 }
