@@ -111,3 +111,11 @@ export async function moveOpportunity(id: string, pipelineId: string, stageId: s
     body: JSON.stringify({ pipelineId, pipelineStageId: stageId }),
   })
 }
+
+// Add a note to a contact (Pipeline Keeper leaves a trail of what it changed).
+export async function addContactNote(contactId: string, body: string) {
+  return ghl(`/contacts/${encodeURIComponent(contactId)}/notes`, {
+    method: 'POST',
+    body: JSON.stringify({ body }),
+  })
+}

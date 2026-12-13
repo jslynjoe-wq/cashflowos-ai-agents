@@ -159,3 +159,30 @@ export async function editMessageReplyMarkup(
     }),
   }).catch(e => console.error('[CFO] editMessageReplyMarkup failed:', e))
 }
+
+// Plain text (no HTML) — for things you copy & forward as-is (a WhatsApp post,
+// the shift report for Leo). Keeps *asterisks* and [brackets] exactly as written.
+export async function sendText(chatId: string | number, text: string): Promise<boolean> {
+  const url = api('sendMessage')
+  if (!url) return false
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: chatId, text: text.slice(0, 4096), disable_web_page_preview: true }),
+  })
+  if (!res.ok) console.error('[CFO] Telegram sendText failed:', res.status)
+  return res.ok
+}
+
+// A photo by public URL (Telegram fetches it), with an HTML caption.
+export async function sendPhoto(chatId: string | number, photoUrl: string, caption = ''): Promise<boolean> {
+  const url = api('sendPhoto')
+  if (!url) return false
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: chatId, photo: photoUrl, caption: caption.slice(0, 1000), parse_mode: 'HTML' }),
+  })
+  if (!res.ok) console.error('[CFO] Telegram sendPhoto failed:', res.status, await res.text().catch(() => ''))
+  return res.ok
+}

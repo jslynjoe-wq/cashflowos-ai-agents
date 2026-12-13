@@ -3,6 +3,9 @@ import { randomUUID } from 'crypto'
 import type { Rec } from './records'
 import { rm } from './records'
 import { runAutopilot, proposeAndNotify } from './actions'
+import { TEAM } from '@/agents/team-meta'
+import { runTeamAgent, extractAttendees, proposeAttendees } from '@/agents/team'
+import { sheetUrl } from './attendees'
 
 // 🔒 Don't edit — this keeps your robot safe.
 // The Jarvis bot's WRITE hands (V2). Where lib/bot-tools.ts only READS, these
@@ -110,6 +113,35 @@ export const BOT_ACTION_TOOLS = [
       required: ['lead', 'stage'],
     },
   },
+  {
+    name: 'add_attendees',
+    description:
+      'EventOps Entry: add workshop attendees to the Attendees Google Sheet. Use when the owner pastes ' +
+      'attendee details (names, phones, emails, companies) or says "add these attendees". Asks first (🟡).',
+    input_schema: {
+      type: 'object' as const,
+      properties: { details: { type: 'string', description: 'The pasted attendee details, verbatim.' } },
+      required: ['details'],
+    },
+  },
+  {
+    name: 'run_team_agent',
+    description:
+      'Run one of the 8 Claude Malaysia AI team agents now; it sends its own result to this chat. ' +
+      'inquiry-responder (new inquiries, or draft a reply to a customer question given as input), ' +
+      'lead-followup (closing messages + pay links), pipeline-keeper (propose GHL stage tidy-ups), ' +
+      'shift-reporter (report for Leo), attendee-collector (paid leads missing attendee details), ' +
+      'eventops-entry (attendee sheet totals), poster-designer (make a poster; input = the idea), ' +
+      'post-scheduler (today\'s community post, filled in). After it runs, reply in ONE short line.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        agent: { type: 'string', enum: ['inquiry-responder', 'lead-followup', 'pipeline-keeper', 'shift-reporter', 'attendee-collector', 'eventops-entry', 'poster-designer', 'post-scheduler'] },
+        input: { type: 'string', description: 'Optional: the customer question (inquiry-responder) or poster idea (poster-designer).' },
+      },
+      required: ['agent'],
+    },
+  },
 ]
 
 export const ACTION_TOOL_NAMES = new Set(BOT_ACTION_TOOLS.map(t => t.name))
@@ -136,6 +168,25 @@ function matchRows(rows: Rec[], category: string, q: string, unpaidOnly = false)
 export async function runBotAction(name: string, input: any, ctx: BotActionCtx): Promise<string> {
   const { chatId, thresholdRM, rows } = ctx
   try {
+    // ---- 🟡 add_attendees — EventOps Entry (asks before writing the sheet). ----
+    if (name === 'add_attendees') {
+      if (!(await sheetUrl())) return JSON.stringify({ status: 'error', message: 'The attendee sheet is not connected yet (owner sends /setsheet <url>).' })
+      const list = await extractAttendees(String(input?.details || ''), rows)
+      if (!list.length) return JSON.stringify({ status: 'not_found', message: 'No attendee names found in that.' })
+      const ok = await proposeAttendees(String(chatId), list)
+      return JSON.stringify(ok
+        ? { status: 'proposed', zone: 'yellow', sent_buttons: true, count: list.length, tell_user: `Proposed ${list.length} attendees — tap ✅ to add them to the sheet.` }
+        : { status: 'noop', message: 'Those attendees were already proposed.' })
+    }
+
+    // ---- run_team_agent — one of the 8 org-chart agents (it reports itself). ----
+    if (name === 'run_team_agent') {
+      const key = String(input?.agent || '')
+      if (!TEAM.some(a => a.key === key)) return JSON.stringify({ status: 'error', message: 'Unknown agent.' })
+      const r = await runTeamAgent(key, { chatId: String(chatId), arg: input?.input ? String(input.input) : undefined })
+      return JSON.stringify({ status: r.ok ? 'done' : 'error', agent: key, summary: r.summary, note: 'The agent already sent its result above.' })
+    }
+
     // ---- 🟢/🟡 log_expense — mirrors the photo pipeline's dial, text-first. ----
     if (name === 'log_expense') {
       const amount = Number(input?.amount)

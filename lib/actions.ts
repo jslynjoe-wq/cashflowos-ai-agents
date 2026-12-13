@@ -153,6 +153,12 @@ export function summarizeResult(result: any): string {
     const noun = result.category === 'task' ? 'task' : result.category === 'lead' ? 'lead' : result.category === 'cash_in' ? 'income' : 'record'
     return `✅ Added ${noun}: ${result.title}${result.record_id ? ` (#${result.record_id})` : ''}`
   }
+  if (result.kind === 'attendees_added') {
+    return `✅ Added ${result.added} attendee${result.added === 1 ? '' : 's'} to the sheet${result.skipped ? ` (${result.skipped} already there)` : ''}.`
+  }
+  if (result.kind === 'record_updated' && result.ghl) {
+    return `✅ Moved ${result.title} → ${result.status} in GoHighLevel${result.noted ? ' (note added)' : ''}.`
+  }
   if (result.kind === 'record_updated') {
     return `✅ Updated ${result.title} → ${result.status}${result.record_id ? ` (#${result.record_id})` : ''}`
   }
