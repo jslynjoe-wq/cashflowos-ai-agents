@@ -22,10 +22,11 @@ export const NAV_GROUPS: { label: string; tabs: { href: string; label: string }[
   { label: 'Work', tabs: [
     { href: '/content', label: 'Content' },
     { href: '/tasks', label: 'Tasks' },
+    { href: '/attendees', label: 'Attendees' },
   ] },
   { label: 'Robot', tabs: [
     { href: '/approvals', label: 'Approvals' },
-    { href: '/employees', label: 'AI Employees' },
+    { href: '/employees', label: 'AI Team' },
     { href: '/vault', label: 'Vault' },
   ] },
   { label: 'Admin', tabs: [
