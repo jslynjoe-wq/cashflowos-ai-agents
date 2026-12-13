@@ -121,7 +121,7 @@ const inquiryResponder: Runner = async ({ chatId, arg }) => {
   const body = fresh.length
     ? fresh.slice(0, 8).map(r => sendLine(r, opener(r))).join('\n') + (fresh.length > 8 ? `\n…and ${fresh.length - 8} more on the Leads tab` : '')
     : `No new inquiries in 2 days. ${hot} leads sit in Hot/Open — see Lead Follow-up / Leads tab.`
-  await sendMessage(chatId, `${head}\n\n${body}\n\n<i>Tip: /inquiry-responder &lt;their question&gt; drafts an answer.</i>`)
+  await sendMessage(chatId, `${head}\n\n${body}\n\n<i>Tip: /inquiry_responder &lt;their question&gt; drafts an answer.</i>`)
   await logRun('inquiry-responder', 'ok', { new_inquiries: fresh.length })
   return `${fresh.length} new inquiries`
 }
@@ -348,7 +348,7 @@ const eventOpsEntry: Runner = async ({ chatId, arg }) => {
     `📝 <b>EventOps Entry</b> — ${att.rows.length} attendee${att.rows.length === 1 ? '' : 's'} on the sheet\n` +
       [...byEvent].map(([e, n]) => `• ${esc(e)}: <b>${n}</b>`).join('\n') +
       (last ? `\n\nLatest:\n${last}` : '') +
-      `\n\n<i>Paste details after /eventops-entry (or just send them to me) to add more.</i>`,
+      `\n\n<i>Paste details after /eventops_entry (or just send them to me) to add more.</i>`,
   )
   await logRun('eventops-entry', 'ok', { total: att.rows.length })
   return `${att.rows.length} on sheet`
@@ -391,7 +391,7 @@ const posterDesigner: Runner = async ({ chatId, arg }) => {
   const ok = await sendPhoto(
     chatId,
     url,
-    `🎨 <b>Poster Designer</b> — “${esc(spec.headline)}”\n<i>Want another? /poster-designer &lt;your idea&gt;</i>`,
+    `🎨 <b>Poster Designer</b> — “${esc(spec.headline)}”\n<i>Want another? /poster_designer &lt;your idea&gt;</i>`,
   )
   if (!ok) await sendMessage(chatId, `🎨 Poster ready: ${esc(url)}`)
   await logRun('poster-designer', 'ok', { headline: spec.headline, theme: spec.theme })
