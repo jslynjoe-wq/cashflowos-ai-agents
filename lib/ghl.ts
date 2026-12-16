@@ -119,3 +119,18 @@ export async function addContactNote(contactId: string, body: string) {
     body: JSON.stringify({ body }),
   })
 }
+
+// Find contacts by name / phone / email / company (for the In-house Training list).
+export type ContactHit = { id: string; name: string; phone: string | null; email: string | null; company: string | null }
+export async function searchContacts(q: string): Promise<ContactHit[]> {
+  const query = q.trim().slice(0, 75)
+  if (!query) return []
+  const data = await ghl(`/contacts/?locationId=${LOCATION_ID()}&query=${encodeURIComponent(query)}&limit=10`)
+  return (data.contacts ?? []).map((c: any) => ({
+    id: c.id,
+    name: c.contactName || [c.firstName, c.lastName].filter(Boolean).join(' ') || 'Unnamed',
+    phone: c.phone ?? null,
+    email: c.email ?? null,
+    company: c.companyName ?? null,
+  }))
+}

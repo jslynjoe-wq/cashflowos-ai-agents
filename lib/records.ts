@@ -18,7 +18,7 @@ export type Rec = {
 }
 
 // The categories this app uses. Each tab owns one so the numbers never bleed across tabs.
-export const CATEGORIES = ['lead', 'customer', 'content', 'task'] as const
+export const CATEGORIES = ['lead', 'customer', 'content', 'task', 'training'] as const
 export type Category = (typeof CATEGORIES)[number]
 
 // Retired categories: the old Cash In / Cash Out money rows and Vault documents.

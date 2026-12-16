@@ -14,6 +14,7 @@ export const NAV_GROUPS: { label: string; tabs: { href: string; label: string }[
   { label: 'Pipeline', tabs: [
     { href: '/leads', label: 'Leads' },
     { href: '/customers', label: 'Customers' },
+    { href: '/training', label: 'In-house Training' },
   ] },
   { label: 'Work', tabs: [
     { href: '/content', label: 'Content' },
