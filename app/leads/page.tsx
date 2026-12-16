@@ -50,7 +50,7 @@ export default async function Leads() {
       <form action={syncNow} className="syncbar">
         <button className="btn-sync" type="submit">🔄 Sync from GHL now</button>
         <span className="synced" style={{ margin: 0 }}>
-          Last synced: {when} · syncs daily at 9am · move leads in GHL or Sales Admin
+          Last synced: {when} · syncs daily at 9am · move leads in GHL
         </span>
       </form>
       {last.failed && <div className="banner warn">⚠️ {last.failed}</div>}

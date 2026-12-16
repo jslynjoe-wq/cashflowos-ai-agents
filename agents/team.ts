@@ -422,7 +422,11 @@ const postScheduler: Runner = async ({ chatId }) => {
     await sendMessage(
       chatId,
       `📣 <b>Post Scheduler</b> — today's community post (post at <b>1PM</b>)\n<b>${esc(r.title)}</b>` +
-        (post?.video ? `\n🎬 Attach video: <b>${esc(post.video)}</b>` : '') +
+        (post?.videoUrl
+          ? `\n🎬 Attach video: <a href="${esc(post.videoUrl)}">${esc(post.video || 'open video')}</a>`
+          : post?.video
+            ? `\n🎬 Attach video: <b>${esc(post.video)}</b> (no link in the Post Library)`
+            : '') +
         (filled?.missing.length ? `\n⚠️ Still to fill: ${esc(filled.missing.join(', '))}` : '') +
         `\n\nCopy the next message into the WhatsApp community 👇`,
     )

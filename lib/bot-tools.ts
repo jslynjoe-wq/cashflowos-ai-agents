@@ -20,25 +20,9 @@ import { getPipeline, isOpen, isWon, isStuck, objectionOf, stageOf, stageSince, 
 // something outside these read tools.
 export const BOT_TOOLS = [
   {
-    name: 'get_cash_summary',
-    description:
-      'Get cash in, cash out, net, and how much is still owed to the owner, for a time window. ' +
-      'Use this for ANY money total question ("how much cash in this week?", "what\'s my net this month?", "who owes me?").',
-    input_schema: {
-      type: 'object' as const,
-      properties: {
-        period: {
-          type: 'string',
-          enum: ['week', 'month', 'all'],
-          description: 'week = last 7 days, month = last 30 days, all = everything. Default all.',
-        },
-      },
-    },
-  },
-  {
     name: 'list_overdue',
     description:
-      'List everything past its due date and not yet done/paid — overdue invoices, tasks, follow-ups.',
+      'List everything past its due date and not yet done — tasks, follow-ups, content.',
     input_schema: { type: 'object' as const, properties: {} },
   },
   {
@@ -65,20 +49,6 @@ export const BOT_TOOLS = [
         },
       },
     },
-  },
-  {
-    name: 'list_owed',
-    description:
-      'List unpaid money owed TO the owner (unpaid cash_in / invoices), each with how many days ' +
-      'past due, plus the total outstanding. Use for "who owes me?", "total outstanding?".',
-    input_schema: { type: 'object' as const, properties: {} },
-  },
-  {
-    name: 'list_overdue_invoices',
-    description:
-      'Only the OVERDUE invoices (unpaid cash_in already past its due date), sorted most-late first, ' +
-      'each flagged with how many days late. Use for "overdue invoices", "who\'s late paying me?".',
-    input_schema: { type: 'object' as const, properties: {} },
   },
   {
     name: 'tasks_due',
@@ -113,15 +83,15 @@ export const BOT_TOOLS = [
   {
     name: 'pending_vs_won',
     description:
-      'Money split: RM already won (closed leads + paid cash_in) vs RM still pending (open pipeline + ' +
-      'unpaid invoices), with counts. Use for "how much is pending vs won?", "what\'s in the pipeline value?".',
+      'Pipeline split: RM already won (paid leads) vs RM still pending (open pipeline). ' +
+      'Use for "how much is pending vs won?", "what\'s in the pipeline value?".',
     input_schema: { type: 'object' as const, properties: {} },
   },
   {
     name: 'attention_today',
     description:
       'The daily triage in one call: leads ready to pay (close first) + leads stuck on an objection / no reply ' +
-      '(longest-waiting first, with GHL stage + RM) + overdue invoices + tasks due today + proposals waiting for a YES. ' +
+      '(longest-waiting first, with GHL stage + RM) + tasks due today + proposals waiting for a YES. ' +
       'Use for "what needs my attention today?", "what should I look at?".',
     input_schema: { type: 'object' as const, properties: {} },
   },
@@ -142,14 +112,14 @@ export const BOT_TOOLS = [
     name: 'search_records',
     description:
       'Find records whose title, notes, or details match a search word. Optionally filter to one ' +
-      'category (cash_in, cash_out, lead, customer, content, task, doc).',
+      'category (lead, customer, content, task).',
     input_schema: {
       type: 'object' as const,
       properties: {
         query: { type: 'string', description: 'The word or name to look for.' },
         category: {
           type: 'string',
-          enum: ['cash_in', 'cash_out', 'lead', 'customer', 'content', 'task', 'doc'],
+          enum: ['lead', 'customer', 'content', 'task'],
           description: 'Optional — restrict the search to one category.',
         },
       },
@@ -161,7 +131,7 @@ export const BOT_TOOLS = [
     description:
       'Flag the human owner and stop. Use this — instead of guessing — when the user is frustrated, ' +
       'asks to talk to a human, wants something these read tools cannot do, or you have already tried ' +
-      'twice and failed. Never invent an answer for a money question you cannot ground in a tool result.',
+      'twice and failed. Never invent a number you cannot ground in a tool result.',
     input_schema: {
       type: 'object' as const,
       properties: { reason: { type: 'string', description: 'One short line on why you are escalating.' } },
@@ -172,11 +142,6 @@ export const BOT_TOOLS = [
 
 const sum = (rows: Rec[]) => rows.reduce((s, r) => s + Number(r.amount || 0), 0)
 const PAID = new Set(['paid', 'done', 'closed', 'reversed'])
-// A lead that has left the open pipeline (won or dropped) — excluded from pipeline value.
-const CLOSED_LOST = { has: (s: string) => !isOpen(s) } // won or lost — not open pipeline
-// Whole days a due date is past today (>=0).
-const daysLate = (due: string, today: string) =>
-  Math.max(0, Math.floor((Date.parse(today) - Date.parse(due)) / 86_400_000))
 
 // ------------------------------------------------------------
 // runBotTool() — execute ONE tool against the already-fetched records. Returns a
@@ -187,33 +152,6 @@ export function runBotTool(name: string, input: any, rows: Rec[]): string {
   try {
     if (name === 'escalate') {
       return JSON.stringify({ escalated: true, reason: String(input?.reason || 'flagged') })
-    }
-
-    if (name === 'get_cash_summary') {
-      const period: 'week' | 'month' | 'all' =
-        input?.period === 'week' || input?.period === 'month' ? input.period : 'all'
-      const days = period === 'week' ? 7 : period === 'month' ? 30 : Infinity
-      const since = Date.now() - days * 86_400_000
-      const inWindow = (r: Rec) =>
-        !Number.isFinite(days) || new Date(r.created_at).getTime() >= since
-
-      const cashIn = sum(rows.filter(r => r.category === 'cash_in' && inWindow(r)))
-      const cashOut = sum(rows.filter(r => r.category === 'cash_out' && inWindow(r)))
-      // "Who owes me" = cash_in still unpaid — outstanding regardless of the window.
-      const owed = sum(rows.filter(r => r.category === 'cash_in' && !PAID.has((r.status || '').toLowerCase())))
-      return JSON.stringify({
-        period,
-        cash_in: cashIn,
-        cash_out: cashOut,
-        net: cashIn - cashOut,
-        owed_to_you: owed,
-        display: {
-          cash_in: rm(cashIn),
-          cash_out: rm(cashOut),
-          net: rm(cashIn - cashOut),
-          owed_to_you: rm(owed),
-        },
-      })
     }
 
     if (name === 'list_overdue') {
@@ -293,30 +231,6 @@ export function runBotTool(name: string, input: any, rows: Rec[]): string {
       return JSON.stringify({ count: out.length, total_value: rm(sum(pick)), leads: out.slice(0, 40), truncated: out.length > 40 })
     }
 
-    if (name === 'list_owed' || name === 'list_overdue_invoices') {
-      const today = todayISO()
-      const onlyOverdue = name === 'list_overdue_invoices'
-      const unpaid = rows.filter(
-        r => r.category === 'cash_in' && !PAID.has((r.status || '').toLowerCase()),
-      )
-      const picked = onlyOverdue ? unpaid.filter(r => r.due_date && r.due_date < today) : unpaid
-      const out = picked
-        .map(r => ({
-          who: r.meta?.customer || r.title,
-          title: r.title,
-          amount: r.amount,
-          amount_display: rm(r.amount),
-          due_date: r.due_date,
-          days_late: r.due_date && r.due_date < today ? daysLate(r.due_date, today) : 0,
-        }))
-        .sort((a, b) => b.days_late - a.days_late)
-      return JSON.stringify({
-        count: out.length,
-        total_outstanding: rm(sum(picked)),
-        [onlyOverdue ? 'overdue_invoices' : 'owed']: out,
-      })
-    }
-
     if (name === 'tasks_due') {
       const today = todayISO()
       const window: 'today' | 'week' | 'all' =
@@ -382,29 +296,14 @@ export function runBotTool(name: string, input: any, rows: Rec[]): string {
     }
 
     if (name === 'pending_vs_won') {
-      const wonLeads = sum(rows.filter(r => r.category === 'lead' && isWon(stageOf(r))))
-      const paidIn = sum(rows.filter(r => r.category === 'cash_in' && PAID.has((r.status || '').toLowerCase())))
-      const openPipe = sum(
-        rows.filter(r => r.category === 'lead' && !CLOSED_LOST.has((r.status || '').toLowerCase())),
-      )
-      const unpaidIn = sum(rows.filter(r => r.category === 'cash_in' && !PAID.has((r.status || '').toLowerCase())))
-      const won = wonLeads + paidIn
-      const pending = openPipe + unpaidIn
-      return JSON.stringify({
-        won, pending,
-        display: { won: rm(won), pending: rm(pending) },
-        breakdown: {
-          won: { closed_leads: rm(wonLeads), paid_invoices: rm(paidIn) },
-          pending: { open_pipeline: rm(openPipe), unpaid_invoices: rm(unpaidIn) },
-        },
-      })
+      const leads = rows.filter(r => r.category === 'lead')
+      const won = sum(leads.filter(r => isWon(stageOf(r))))
+      const pending = sum(leads.filter(r => isOpen(stageOf(r))))
+      return JSON.stringify({ won, pending, display: { won: rm(won), pending: rm(pending) } })
     }
 
     if (name === 'attention_today') {
       const today = todayISO()
-      const overdueInv = rows
-        .filter(r => r.category === 'cash_in' && !PAID.has((r.status || '').toLowerCase()) && r.due_date && r.due_date < today)
-        .map(r => ({ what: r.title, who: r.meta?.customer || null, amount: rm(r.amount), days_late: daysLate(r.due_date!, today) }))
       const tasksToday = rows
         .filter(r => r.category === 'task' && !PAID.has((r.status || '').toLowerCase()) && r.due_date && r.due_date <= today)
         .map(r => ({ task: r.title, owner: r.meta?.owner || null, due_date: r.due_date }))
@@ -419,12 +318,11 @@ export function runBotTool(name: string, input: any, rows: Rec[]): string {
         ready_to_pay_close_these_first: readyToPay,
         stuck_leads_longest_first: stuckLeads.slice(0, 10),
         stuck_leads_total: stuckLeads.length,
-        overdue_invoices: overdueInv,
         tasks_due_today: tasksToday,
         // waiting_approvals is filled by the caller (needs an async DB read); the
         // owner also sees them in the app + the morning brief.
         note: 'Proposals waiting for your YES are in the Approvals tab and your morning brief.',
-        summary_counts: { ready_to_pay: readyToPay.length, stuck_leads: stuckLeads.length, overdue_invoices: overdueInv.length, tasks_due_today: tasksToday.length },
+        summary_counts: { ready_to_pay: readyToPay.length, stuck_leads: stuckLeads.length, tasks_due_today: tasksToday.length },
       })
     }
 

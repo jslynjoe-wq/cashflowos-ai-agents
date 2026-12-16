@@ -1,6 +1,6 @@
 import 'server-only'
 
-// GoHighLevel (GHL) connection for the Sales Admin tab.
+// GoHighLevel (GHL) connection: lead sync and the Pipeline Keeper agent.
 // Reads YOUR leads (assigned to GHL_USER_ID) from the two hot-lead pipelines and
 // can move a lead to another stage. The key lives only on the server.
 

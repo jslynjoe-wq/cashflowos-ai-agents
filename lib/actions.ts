@@ -1,7 +1,6 @@
 import 'server-only'
 import { randomUUID } from 'crypto'
 import { supabase, supabaseConfigured } from './supabase'
-import { rm } from './records'
 import { logRun } from './runs'
 import { sendWithButtons, editMessageReplyMarkup, type InlineKeyboard } from './telegram'
 import { EXECUTORS } from '@/agents/registry'
@@ -140,17 +139,9 @@ export function summarizeResult(result: any): string {
   if (result.kind === 'draft') {
     return `📝 Draft ready (${result.channel || 'manual'}) — open the app to review &amp; send. Nothing was sent.`
   }
-  if (result.kind === 'expense') {
-    return `✅ Filed ${rm(result.amount)} · ${result.category || 'expense'}${
-      result.record_id ? ` (record #${result.record_id})` : ''
-    }`
-  }
-  if (result.kind === 'doc') {
-    return `✅ Filed to your Vault${result.record_id ? ` (record #${result.record_id})` : ''}`
-  }
   // V2 — the Jarvis action tools (writeRecord).
   if (result.kind === 'record_created') {
-    const noun = result.category === 'task' ? 'task' : result.category === 'lead' ? 'lead' : result.category === 'cash_in' ? 'income' : 'record'
+    const noun = result.category === 'task' ? 'task' : result.category === 'lead' ? 'lead' : 'record'
     return `✅ Added ${noun}: ${result.title}${result.record_id ? ` (#${result.record_id})` : ''}`
   }
   if (result.kind === 'attendees_added') {
@@ -193,7 +184,7 @@ export async function markFailed(id: number, errorText: string): Promise<void> {
 // through the exact same claim-check → execute → record trail so it can only run
 // ONCE. We insert the action pre-decided (approver_chat_id stays null = "the
 // robot decided"), claim it, run the deterministic executor, and stamp the
-// result. Idempotency: a stable key on the payload (e.g. a photo's sha256) means
+// result. Idempotency: a stable key on the payload (e.g. a row id + day) means
 // the same event can't autopilot twice — a duplicate returns null calmly.
 // ------------------------------------------------------------
 export async function runAutopilot(
