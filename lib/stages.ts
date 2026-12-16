@@ -19,7 +19,7 @@ export const isLost = (stage: string) => LOST.has(norm(stage))
 export const isOpen = (stage: string) => !isWon(stage) && !isLost(stage)
 
 // "Stuck" = waiting on the lead: an objection, or no reply yet. These are the
-// people to chase first (the same idea as the Sales Admin tab).
+// people to chase first.
 export function objectionOf(stage: string): string | null {
   const s = (stage || '').trim()
   const m = s.match(/^objection\s*:\s*(.+)$/i)

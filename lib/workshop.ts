@@ -39,13 +39,18 @@ async function tab(name: string): Promise<string[][]> {
   return parseCsv(await res.text())
 }
 
-export type Post = { no: number; title: string; type: string; video: string; template: string }
+export type Post = { no: number; title: string; type: string; video: string; videoUrl: string; template: string }
+
+// The Video cell is a =HYPERLINK(url, name), and the CSV export only carries the
+// name. So the Posts tab has a "Video link" helper column that pulls the url out
+// of the Video cell's formula. If someone pastes a bare url into Video, use that.
+const asUrl = (s: string) => (/^https?:\/\/[^\s"<>]+$/i.test(s.trim()) ? s.trim() : '')
 
 export async function getPostLibrary(): Promise<{ posts: Post[]; fields: Record<string, string> }> {
   const [posts, settings] = await Promise.all([tab('Posts'), tab('Settings')])
   const [head, ...body] = posts
   const col = (n: string) => head.findIndex(h => h.trim().toLowerCase() === n)
-  const iNo = col('post'), iT = col('title'), iTy = col('type'), iV = col('video'), iTpl = col('template')
+  const iNo = col('post'), iT = col('title'), iTy = col('type'), iV = col('video'), iVL = col('video link'), iTpl = col('template')
   const fields: Record<string, string> = {}
   // gviz can glue the header row onto the first field ("Post settings … Field [WORKSHOP DATE]"),
   // so take the [FIELD] at the END of column A, and drop a glued "Value " prefix in column B.
@@ -56,7 +61,14 @@ export async function getPostLibrary(): Promise<{ posts: Post[]; fields: Record<
   return {
     posts: body
       .filter(r => Number(r[iNo]))
-      .map(r => ({ no: Number(r[iNo]), title: r[iT] || '', type: r[iTy] || '', video: r[iV] || '', template: r[iTpl] || '' })),
+      .map(r => ({
+        no: Number(r[iNo]),
+        title: r[iT] || '',
+        type: r[iTy] || '',
+        video: /^\s*(none|-|—)?\s*$/i.test(r[iV] || '') ? '' : r[iV],
+        videoUrl: asUrl((iVL >= 0 && r[iVL]) || '') || asUrl(r[iV] || ''),
+        template: r[iTpl] || '',
+      })),
     fields,
   }
 }

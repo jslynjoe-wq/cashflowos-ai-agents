@@ -17,10 +17,14 @@ export type Rec = {
   external_id?: string | null // its id there, so daily syncs update instead of duplicating
 }
 
-// The 7 categories that make up a complete generic business. Each tab owns one
-// (or two, for the money tabs) so the numbers never bleed across tabs.
-export const CATEGORIES = ['cash_in', 'cash_out', 'lead', 'customer', 'content', 'task', 'doc'] as const
+// The categories this app uses. Each tab owns one so the numbers never bleed across tabs.
+export const CATEGORIES = ['lead', 'customer', 'content', 'task'] as const
 export type Category = (typeof CATEGORIES)[number]
+
+// Retired categories: the old Cash In / Cash Out money rows and Vault documents.
+// Their rows stay in the database untouched, but the app and the bot no longer
+// read them.
+const RETIRED = new Set(['cash_in', 'cash_out', 'doc'])
 
 // A lead's `status` is its GoHighLevel stage name (see lib/stages.ts + lib/ghl-sync.ts).
 
@@ -36,7 +40,9 @@ export async function getRecords(): Promise<Rec[]> {
     .order('created_at', { ascending: false })
   if (error) console.warn('[CFO] could not read records:', error.message)
   // Default meta to {} so a row added before the meta column existed never crashes a tab.
-  return (data ?? []).map(r => ({ ...r, meta: r.meta ?? {} })) as Rec[]
+  return (data ?? [])
+    .filter(r => !RETIRED.has(r.category))
+    .map(r => ({ ...r, meta: r.meta ?? {} })) as Rec[]
 }
 
 // Read one field out of a record's meta bag, with a dash fallback for display.

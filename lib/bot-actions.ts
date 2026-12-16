@@ -10,12 +10,11 @@ import { sheetUrl } from './attendees'
 // 🔒 Don't edit — this keeps your robot safe.
 // The Jarvis bot's WRITE hands (V2). Where lib/bot-tools.ts only READS, these
 // tools ACT — but every one of them goes through the SAME approval engine the
-// photo pipeline uses (lib/actions.ts), so the autonomy dial applies exactly:
-//   🟢 small + reversible (add a task/lead, a small expense) → autopilot: it runs
-//      once, then tells you, with a /undo escape hatch.
-//   🟡 money / pipeline truth (log income, mark an invoice paid, move a lead,
-//      a big expense) → propose: Approve/Reject buttons go to Telegram; nothing
-//      happens until you tap ✅.
+// team agents use (lib/actions.ts), so the autonomy dial applies exactly:
+//   🟢 small + reversible (add a task/lead) → autopilot: it runs once, then
+//      tells you, with a /undo escape hatch.
+//   🟡 pipeline truth (move a lead, add attendees) → propose: Approve/Reject
+//      buttons go to Telegram; nothing happens until you tap ✅.
 //   🔴 message a customer / move money / delete → NOT a tool. It does not exist.
 // Nothing here writes a row directly — it all funnels through runAutopilot /
 // proposeAndNotify, which is the only once-only execution path.
@@ -23,22 +22,6 @@ import { sheetUrl } from './attendees'
 // The tool schemas handed to Claude alongside the read tools. Claude picks one
 // when the owner asks to add/log/mark/update something.
 export const BOT_ACTION_TOOLS = [
-  {
-    name: 'log_expense',
-    description:
-      'Record a business expense (cash out) from what the owner typed (no photo). At or under the ' +
-      'auto-file threshold it files itself (🟢, undoable); over it, it asks the owner to approve (🟡). ' +
-      'Use for "log RM45 Grab", "I spent 1200 on Facebook ads".',
-    input_schema: {
-      type: 'object' as const,
-      properties: {
-        merchant: { type: 'string', description: 'Who it was paid to (Grab, Adobe, Maybank…).' },
-        amount: { type: 'number', description: 'Amount in RM.' },
-        category: { type: 'string', description: 'Optional label (Meals, Software, Ads…).' },
-      },
-      required: ['merchant', 'amount'],
-    },
-  },
   {
     name: 'add_task',
     description:
@@ -71,39 +54,10 @@ export const BOT_ACTION_TOOLS = [
     },
   },
   {
-    name: 'log_cash_in',
-    description:
-      'Record money coming IN / an invoice raised. Because it changes the money picture it always ' +
-      'asks first (🟡 Approve). Use for "log RM5000 from Koochester", "invoice ABC 3200".',
-    input_schema: {
-      type: 'object' as const,
-      properties: {
-        source: { type: 'string', description: 'Who it is from / what it is for.' },
-        amount: { type: 'number', description: 'Amount in RM.' },
-        customer: { type: 'string', description: 'Optional customer name.' },
-      },
-      required: ['source', 'amount'],
-    },
-  },
-  {
-    name: 'mark_invoice_paid',
-    description:
-      'Mark an existing unpaid invoice (cash_in) as PAID. Money truth → asks first (🟡 Approve). ' +
-      'Give the customer name or invoice title; if it is unclear which one, I will list the matches. ' +
-      'Use for "mark Angela\'s invoice paid", "the ABC invoice is settled".',
-    input_schema: {
-      type: 'object' as const,
-      properties: {
-        invoice: { type: 'string', description: 'Customer name or invoice title to match.' },
-      },
-      required: ['invoice'],
-    },
-  },
-  {
     name: 'update_lead_status',
     description:
-      'Move a lead to a new stage. Leads synced from GoHighLevel can only be moved in GHL or on the ' +
-      'Sales Admin tab (this tool will say so). Use for "move Angela to Ready to pay".',
+      'Move a lead to a new stage. Leads synced from GoHighLevel can only be moved in GHL ' +
+      '(this tool will say so). Use for "move Angela to Ready to pay".',
     input_schema: {
       type: 'object' as const,
       properties: {
@@ -146,14 +100,13 @@ export const BOT_ACTION_TOOLS = [
 
 export const ACTION_TOOL_NAMES = new Set(BOT_ACTION_TOOLS.map(t => t.name))
 
-export type BotActionCtx = { chatId: number; thresholdRM: number; rows: Rec[] }
+export type BotActionCtx = { chatId: number; rows: Rec[] }
 
 // Find at most a few candidate rows by fuzzy name/title match within a category.
-function matchRows(rows: Rec[], category: string, q: string, unpaidOnly = false): Rec[] {
+function matchRows(rows: Rec[], category: string, q: string): Rec[] {
   const needle = q.toLowerCase().trim()
   return rows.filter(r => {
     if (r.category !== category) return false
-    if (unpaidOnly && ['paid', 'done', 'closed', 'reversed'].includes((r.status || '').toLowerCase())) return false
     const hay = `${r.title} ${r.meta?.customer || ''} ${r.meta?.company || ''}`.toLowerCase()
     return needle ? hay.includes(needle) : false
   })
@@ -166,7 +119,7 @@ function matchRows(rows: Rec[], category: string, q: string, unpaidOnly = false)
 // or lost race degrades to a calm status. Never throws.
 // ------------------------------------------------------------
 export async function runBotAction(name: string, input: any, ctx: BotActionCtx): Promise<string> {
-  const { chatId, thresholdRM, rows } = ctx
+  const { chatId, rows } = ctx
   try {
     // ---- 🟡 add_attendees — EventOps Entry (asks before writing the sheet). ----
     if (name === 'add_attendees') {
@@ -185,38 +138,6 @@ export async function runBotAction(name: string, input: any, ctx: BotActionCtx):
       if (!TEAM.some(a => a.key === key)) return JSON.stringify({ status: 'error', message: 'Unknown agent.' })
       const r = await runTeamAgent(key, { chatId: String(chatId), arg: input?.input ? String(input.input) : undefined })
       return JSON.stringify({ status: r.ok ? 'done' : 'error', agent: key, summary: r.summary, note: 'The agent already sent its result above.' })
-    }
-
-    // ---- 🟢/🟡 log_expense — mirrors the photo pipeline's dial, text-first. ----
-    if (name === 'log_expense') {
-      const amount = Number(input?.amount)
-      const merchant = String(input?.merchant || '').trim()
-      if (!Number.isFinite(amount) || amount <= 0) return JSON.stringify({ status: 'error', message: 'I need a positive amount to log.' })
-      const payload = {
-        kind: 'receipt', amount, merchant,
-        category: input?.category || undefined,
-        note: 'Logged via Jarvis (typed, no photo)',
-        idempotencyKey: randomUUID(),
-      }
-      if (amount <= thresholdRM) {
-        const done = await runAutopilot('expense', { ...payload, auto: true })
-        if (!done) return JSON.stringify({ status: 'noop', message: 'That looked already handled — nothing double-filed.' })
-        return JSON.stringify({
-          status: 'filed', zone: 'green', record_id: done.row.id,
-          filed: `${rm(done.result.amount)} · ${done.result.category || 'expense'}${merchant ? ' · ' + merchant : ''}`,
-          undo: `/undo-${done.row.id}`,
-          tell_user: 'Filed automatically because it is at/under the auto-file limit. Offer the /undo id.',
-        })
-      }
-      const row = await proposeAndNotify({
-        agentKey: 'expense', idempotencyKey: payload.idempotencyKey, payload, chatId,
-        text: `🧾 Log expense <b>${rm(amount)}</b>${merchant ? ` · ${merchant}` : ''}? That is over your RM${thresholdRM} auto-file limit.`,
-      })
-      return JSON.stringify(
-        row
-          ? { status: 'proposed', zone: 'yellow', sent_buttons: true, tell_user: `Proposed a ${rm(amount)} expense — Approve/Reject buttons sent. Tell them to tap ✅.` }
-          : { status: 'noop', message: 'Already waiting on your YES for this one.' },
-      )
     }
 
     // ---- 🟢 add_task — reversible → autopilot. ----
@@ -257,47 +178,6 @@ export async function runBotAction(name: string, input: any, ctx: BotActionCtx):
       })
     }
 
-    // ---- 🟡 log_cash_in — money → ask first. ----
-    if (name === 'log_cash_in') {
-      const amount = Number(input?.amount)
-      const source = String(input?.source || '').trim()
-      if (!Number.isFinite(amount) || amount <= 0) return JSON.stringify({ status: 'error', message: 'I need a positive amount.' })
-      const row = await proposeAndNotify({
-        agentKey: 'log-cash-in',
-        idempotencyKey: randomUUID(),
-        payload: { op: 'insert', category: 'cash_in', title: source || 'Income', amount, status: 'pending', meta: { customer: input?.customer || undefined } },
-        chatId,
-        text: `💰 Log income <b>${rm(amount)}</b>${source ? ` from ${source}` : ''}? (Approve to add to Cash In.)`,
-      })
-      return JSON.stringify(
-        row
-          ? { status: 'proposed', zone: 'yellow', sent_buttons: true, tell_user: `Proposed ${rm(amount)} income — buttons sent. Tell them to tap ✅.` }
-          : { status: 'noop', message: 'Already proposed.' },
-      )
-    }
-
-    // ---- 🟡 mark_invoice_paid — resolve, then ask first. ----
-    if (name === 'mark_invoice_paid') {
-      const matches = matchRows(rows, 'cash_in', String(input?.invoice || ''), true)
-      if (matches.length === 0) return JSON.stringify({ status: 'not_found', message: `No unpaid invoice matching "${input?.invoice}".` })
-      if (matches.length > 1) {
-        return JSON.stringify({ status: 'ambiguous', message: 'Which one?', candidates: matches.slice(0, 5).map(r => ({ id: r.id, title: r.title, who: r.meta?.customer || null, amount: rm(r.amount) })) })
-      }
-      const inv = matches[0]
-      const row = await proposeAndNotify({
-        agentKey: 'mark-paid',
-        idempotencyKey: randomUUID(),
-        payload: { op: 'update', record_id: inv.id, status: 'paid' },
-        chatId,
-        text: `💰 Mark <b>${inv.title}</b> (${rm(inv.amount)}) as <b>PAID</b>? (Approve to confirm.)`,
-      })
-      return JSON.stringify(
-        row
-          ? { status: 'proposed', zone: 'yellow', sent_buttons: true, record_id: inv.id, tell_user: `Proposed marking "${inv.title}" paid — buttons sent. Tell them to tap ✅.` }
-          : { status: 'noop', message: 'Already proposed.' },
-      )
-    }
-
     // ---- 🟡 update_lead_status — resolve, then ask first. ----
     if (name === 'update_lead_status') {
       const stage = String(input?.stage || '').trim()
@@ -312,8 +192,8 @@ export async function runBotAction(name: string, input: any, ctx: BotActionCtx):
         return JSON.stringify({
           status: 'use_ghl',
           message:
-            `${lead.title} lives in GoHighLevel (now: ${lead.status}). Move them in GHL or on the Sales Admin tab ` +
-            `(More → 🎯 Sales Admin → Move to). The app picks it up at the next sync (daily 9am, or Leads → Sync now).`,
+            `${lead.title} lives in GoHighLevel (now: ${lead.status}). Move them in GHL; ` +
+            `the app picks it up at the next sync (daily 9am, or Leads → Sync now).`,
         })
       }
       const row = await proposeAndNotify({

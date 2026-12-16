@@ -17,7 +17,7 @@ import { SCHEDULED, type ProposalDraft } from '@/agents/registry'
 // It runs these in order:
 //   ⓪ the GHL → Supabase lead sync (so everything below uses today's pipeline),
 //   ① the merged morning brief — the SAME two rows as the Dashboard: the funnel
-//      (your whole-business river) + the money row + the 🙋 "needs your YES" count,
+//      (your whole-business river) + the 🙋 "needs your YES" count,
 //   ② an optional Jarvis-Oyen narrative (only if ANTHROPIC_API_KEY is set), then
 //   ③ a sweep of every 'daily' scheduled agent — each only CREATES proposals
 //      (still passes through the ASK zone; nothing executes here).
@@ -64,7 +64,6 @@ async function sentToday(date: string): Promise<boolean> {
 }
 
 const sum = (rows: Rec[]) => rows.reduce((s, r) => s + Number(r.amount || 0), 0)
-const PAID = new Set(['paid', 'done', 'closed', 'reversed'])
 
 export async function GET(req: Request) {
   // ---- FAIL-CLOSED Bearer. Unset secret ⇒ 401 (never open). ----
@@ -88,11 +87,6 @@ export async function GET(req: Request) {
     console.error('[CFO] getRecords failed:', e)
   }
 
-  // ① THE MONEY ROW (mirrors the Dashboard).
-  const cashIn = sum(rows.filter((r) => r.category === 'cash_in'))
-  const cashOut = sum(rows.filter((r) => r.category === 'cash_out'))
-  const owed = sum(rows.filter((r) => r.category === 'cash_in' && !PAID.has((r.status || '').toLowerCase())))
-
   // ① THE PIPELINE — your GHL stages, same aggregator the Dashboard uses.
   const last = await getLastSync().catch(() => ({ at: null, stages: [], failed: null }))
   const f = getPipeline(rows, last.stages)
@@ -107,7 +101,7 @@ export async function GET(req: Request) {
     proposed = (data ?? []) as any[]
   }
 
-  const brief = buildBrief(f, rows, { cashIn, cashOut, owed }, proposed, sync.ok ? null : sync.message, myt)
+  const brief = buildBrief(f, rows, proposed, sync.ok ? null : sync.message, myt)
 
   // ② Optional Jarvis-Oyen narrative — a warm chief-of-staff paragraph. Only when a
   //    key is set; its absence NEVER blocks the mandated brief above.
@@ -196,11 +190,10 @@ const lead = (r: Rec) => {
 }
 
 // The brief: built around the day of a closer — close, chase, post, admin —
-// then the pipeline, the money, and what needs a YES.
+// then the pipeline and what needs a YES.
 function buildBrief(
   f: Pipeline,
   rows: Rec[],
-  money: { cashIn: number; cashOut: number; owed: number },
   proposed: { agent_key: string; payload: any }[],
   syncError: string | null,
   myt: { date: string; weekday: number },
@@ -263,11 +256,8 @@ function buildBrief(
       (syncError ? `\n⚠️ ${esc(syncError)}` : ''),
   )
 
-  // 💵 Money + 🙋 approvals.
-  const net = money.cashIn - money.cashOut
-  let tail =
-    `💵 In ${rm(money.cashIn)} · Out ${rm(money.cashOut)} · Net ${rm(net)} · Owed ${rm(money.owed)}\n` +
-    `🙋 <b>${proposed.length}</b> waiting on your YES`
+  // 🙋 approvals.
+  let tail = `🙋 <b>${proposed.length}</b> waiting on your YES`
   if (proposed.length) {
     tail +=
       '\n' +
@@ -275,12 +265,7 @@ function buildBrief(
         .slice(0, 5)
         .map((a) => {
           const pl = a.payload || {}
-          const bit =
-            typeof pl.amount === 'number'
-              ? `${rm(pl.amount)}${pl.merchant ? ` · ${pl.merchant}` : ''}`
-              : pl.text
-                ? String(pl.text).slice(0, 48)
-                : a.agent_key
+          const bit = pl.text ? String(pl.text).slice(0, 48) : a.agent_key
           return `• ${esc(a.agent_key)}: ${esc(bit)}`
         })
         .join('\n')

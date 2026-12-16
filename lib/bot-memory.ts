@@ -19,8 +19,7 @@ export async function appendTurn(chatId: number, q: string, a: string) {
   await supabase.from('bot_memory').upsert({ chat_id: chatId, turns, updated_at: new Date().toISOString() })
 }
 
-// The bot_memory table doubles as a per-chat daily counter (e.g. the vision-call
-// cost cap in the Vault agent). Keyed by chat_id + a YYYY-MM-DD day string so the
+// The bot_memory table doubles as a per-chat daily counter (e.g. a daily cost cap). Keyed by chat_id + a YYYY-MM-DD day string so the
 // count naturally resets each day without a sweeper. Never throws.
 export async function bumpDailyCounter(chatId: number, name: string, day: string): Promise<number> {
   if (!supabaseConfigured) return 0

@@ -18,7 +18,7 @@ import { isWon, objectionOf } from './stages'
 //     UPDATES rows instead of duplicating them.
 //   • Leads that left (lost / closed / reassigned) are removed from the app —
 //     only rows this sync created (source = 'ghl'); nothing else is touched.
-// GHL stays the source of truth: move leads in GHL or on the Sales Admin tab.
+// GHL stays the source of truth: move leads in GHL.
 // ============================================================
 
 export const SYNC_KEY = 'ghl-sync'

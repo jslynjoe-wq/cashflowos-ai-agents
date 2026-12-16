@@ -23,22 +23,10 @@ export default async function Dashboard() {
   const [rows, waiting, last] = await Promise.all([getRecords(), proposedCount(), getLastSync()])
   const pipeline = getPipeline(rows, last.stages)
 
-  // ── The Money row ───────────────────────────────────────────────
-  const sum = (cat: string, statuses?: string[]) =>
-    rows
-      .filter(r => r.category === cat && (!statuses || statuses.includes((r.status || '').toLowerCase())))
-      .reduce((s, r) => s + Number(r.amount || 0), 0)
-
-  const cashIn = sum('cash_in')
-  const cashOut = sum('cash_out')
-  const net = cashIn - cashOut
-  // "Who owes me" = money-in that hasn't landed yet (waiting / overdue / unpaid).
-  const owed = sum('cash_in', ['waiting', 'overdue', 'unpaid', 'pending'])
-
   return (
     <>
       <h1 className="ph">Dashboard</h1>
-      <p className="cap">Your leads, the money, and what needs your YES.</p>
+      <p className="cap">Your leads and what needs your YES.</p>
 
       {last.failed && <div className="banner warn">⚠️ {last.failed}</div>}
 
@@ -55,13 +43,9 @@ export default async function Dashboard() {
       {/* Row 2 — every GHL stage, in board order */}
       <FunnelBar pipeline={pipeline} syncedAt={last.at} />
 
-      {/* Row 3 — the money + the 🙋 count */}
-      <p className="rowlabel">The Money</p>
+      {/* Row 3 — the 🙋 count */}
+      <p className="rowlabel">Your YES</p>
       <div className="grid">
-        <Stat label="Cash In" value={rm(cashIn)} />
-        <Stat label="Cash Out" value={rm(cashOut)} />
-        <Stat label="Net" value={rm(net)} />
-        <Stat label="Who Owes Me" value={rm(owed)} />
         <Stat label="🙋 Needs your YES" value={waiting} yes={waiting > 0} href="/approvals" />
       </div>
     </>

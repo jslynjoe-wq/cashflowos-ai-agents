@@ -11,10 +11,6 @@ export const NAV_GROUPS: { label: string; tabs: { href: string; label: string }[
   { label: 'Overview', tabs: [
     { href: '/', label: 'Dashboard' },
   ] },
-  { label: 'Money', tabs: [
-    { href: '/cash-in', label: 'Cash In' },
-    { href: '/cash-out', label: 'Cash Out' },
-  ] },
   { label: 'Pipeline', tabs: [
     { href: '/leads', label: 'Leads' },
     { href: '/customers', label: 'Customers' },
@@ -27,10 +23,6 @@ export const NAV_GROUPS: { label: string; tabs: { href: string; label: string }[
   { label: 'Robot', tabs: [
     { href: '/approvals', label: 'Approvals' },
     { href: '/employees', label: 'AI Team' },
-    { href: '/vault', label: 'Vault' },
-  ] },
-  { label: 'Admin', tabs: [
-    { href: '/admin', label: 'Sales Admin' },
   ] },
 ]
 

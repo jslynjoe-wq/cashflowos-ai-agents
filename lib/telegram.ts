@@ -8,57 +8,6 @@ const api = (method: string) => {
   return token ? `https://api.telegram.org/bot${token}/${method}` : null
 }
 
-// ------------------------------------------------------------
-// getFilePath() — step 1 of downloading a Telegram file (photo/PDF the user sent).
-// Telegram gives you a file_id in the update; you ask getFile for a temporary
-// file_path, then download it (step 2) — that path expires in ~1 hour, so the
-// Vault pipeline downloads immediately. Returns null (never throws) so the caller
-// can reply calmly if the token isn't set or Telegram says no.
-// ------------------------------------------------------------
-export async function getFilePath(
-  fileId: string,
-): Promise<{ file_path: string; file_size?: number } | null> {
-  const url = api('getFile')
-  if (!url) return null
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ file_id: fileId }),
-    })
-    const body = await res.json().catch(() => ({}))
-    if (!res.ok || !body.ok || !body.result?.file_path) {
-      console.error('[CFO] getFile failed:', body.description || res.status)
-      return null
-    }
-    return { file_path: body.result.file_path, file_size: body.result.file_size }
-  } catch (e) {
-    console.error('[CFO] getFile threw:', e)
-    return null
-  }
-}
-
-// ------------------------------------------------------------
-// downloadFileBytes() — step 2: pull the actual bytes for a file_path from getFile.
-// Returns a Buffer (or null on any error). Used by the Vault agent to hash + read +
-// upload the receipt. Never throws.
-// ------------------------------------------------------------
-export async function downloadFileBytes(filePath: string): Promise<Buffer | null> {
-  const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
-  if (!token) return null
-  try {
-    const res = await fetch(`https://api.telegram.org/file/bot${token}/${filePath}`)
-    if (!res.ok) {
-      console.error('[CFO] file download failed:', res.status)
-      return null
-    }
-    return Buffer.from(await res.arrayBuffer())
-  } catch (e) {
-    console.error('[CFO] file download threw:', e)
-    return null
-  }
-}
-
 // A single inline-keyboard button. `callback_data` is what the webhook receives
 // when the user taps it — e.g. "apr:42" (approve action 42) / "rej:42".
 export type InlineButton = { text: string; callback_data: string }
