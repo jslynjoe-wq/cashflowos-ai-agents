@@ -1,9 +1,8 @@
 import Link from 'next/link'
-import { rm } from '@/lib/records'
 import type { Pipeline } from '@/lib/stages'
 
 // The Dashboard pipeline: every GoHighLevel stage in board order, with how many
-// of your leads sit there and their RM value. The bar length is relative to the
+// of your leads sit there. The bar length is relative to the
 // busiest stage. Numbers come from getPipeline() (lib/stages.ts).
 export default function FunnelBar({ pipeline, syncedAt }: { pipeline: Pipeline; syncedAt: string | null }) {
   const max = Math.max(1, ...pipeline.stages.map(s => s.count))
@@ -25,7 +24,6 @@ export default function FunnelBar({ pipeline, syncedAt }: { pipeline: Pipeline; 
                 <span className="sbf" style={{ width: `${Math.round((s.count / max) * 100)}%` }} />
               </span>
               <span className="sc">{s.count}</span>
-              <span className="sv">{s.value ? rm(s.value) : ''}</span>
             </Link>
           ))}
         </div>

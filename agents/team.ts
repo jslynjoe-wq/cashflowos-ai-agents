@@ -44,7 +44,7 @@ function waDraft(phone: unknown, text: string): string | null {
 }
 const sendLine = (r: Rec, text: string, extra = '') => {
   const wa = waDraft(r.meta?.phone, text)
-  return `• <b>${esc(r.title)}</b> — ${r.amount ? rm(r.amount) : 'no value'}, ${waited(r)}d${extra}` +
+  return `• <b>${esc(r.title)}</b> — ${waited(r)}d${extra}` +
     (wa ? ` · <a href="${wa}">Send ✍️</a>` : ' · <i>no phone</i>')
 }
 
@@ -157,13 +157,12 @@ const leadFollowup: Runner = async ({ chatId }) => {
     return `Hi ${n}! Your seat for the Claude Beginner 101 Workshop on ${date} is ready 🎉 You can complete payment here: ${link}. Once done, just send me the receipt and I'll confirm your seat right away!`
   }
 
-  const total = pick.reduce((s, r) => s + Number(r.amount || 0), 0)
   const body = pick.length
     ? pick.slice(0, 10).map(r => sendLine(r, draft(r), ` · ${esc(stageOf(r))}`)).join('\n') + (pick.length > 10 ? `\n…and ${pick.length - 10} more` : '')
     : 'Nobody is at Ready to pay / HRDC / PM / Money right now.'
   const note = links.length ? '' : `\n\n<i>Using the ticket link from your Post Library — add pay links to use your own.</i>`
-  await sendMessage(chatId, `💰 <b>Lead Follow-up</b> — ${pick.length} to close · ${rm(total)}\n\n${body}${note}`)
-  await logRun('lead-followup', 'ok', { drafts: Math.min(pick.length, 10), value: total })
+  await sendMessage(chatId, `💰 <b>Lead Follow-up</b> — ${pick.length} to close\n\n${body}${note}`)
+  await logRun('lead-followup', 'ok', { drafts: Math.min(pick.length, 10) })
   return `${pick.length} closing drafts`
 }
 

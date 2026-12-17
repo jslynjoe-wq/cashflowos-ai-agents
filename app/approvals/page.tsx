@@ -24,7 +24,6 @@ function describePayload(p: any): string {
   if (p.note) return String(p.note)
   const bits: string[] = []
   if (p.merchant) bits.push(String(p.merchant))
-  if (p.amount != null && Number(p.amount) > 0) bits.push(rm(Number(p.amount)))
   if (p.category) bits.push(String(p.category))
   if (p.text) return String(p.text)
   return bits.length ? bits.join(' · ') : 'A proposed action.'

@@ -13,6 +13,7 @@ export const NAV_GROUPS: { label: string; tabs: { href: string; label: string }[
   ] },
   { label: 'Pipeline', tabs: [
     { href: '/leads', label: 'Leads' },
+    { href: '/outreach', label: 'Contacted' },
     { href: '/customers', label: 'Customers' },
     { href: '/training', label: 'In-house Training' },
   ] },
