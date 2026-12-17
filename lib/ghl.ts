@@ -177,3 +177,63 @@ export async function getMyConversations(): Promise<Map<string, Convo>> {
   }
   return out
 }
+
+// ---------- Orders (ticket purchases) ----------
+export type PaidOrder = {
+  id: string
+  contactId: string
+  contactName: string
+  contactEmail: string | null
+  amount: number
+  source: string
+  createdAt: string
+}
+// Every paid order (pages of 100).
+export async function listPaidOrders(): Promise<PaidOrder[]> {
+  const out: PaidOrder[] = []
+  for (let offset = 0; offset < 3000; offset += 100) {
+    const q = new URLSearchParams({ altType: 'location', altId: LOCATION_ID(), paymentStatus: 'paid', limit: '100', offset: String(offset) })
+    const data = await ghl(`/payments/orders?${q}`)
+    const items: any[] = data.data ?? []
+    for (const o of items) {
+      out.push({
+        id: o._id,
+        contactId: o.contactId,
+        contactName: o.contactName || 'Unnamed',
+        contactEmail: o.contactEmail ?? null,
+        amount: Number(o.amount || 0),
+        source: o.sourceName || '',
+        createdAt: o.createdAt,
+      })
+    }
+    if (items.length < 100) break
+  }
+  return out
+}
+// One order's line items → ticket count + product name.
+export async function getOrderItems(id: string): Promise<{ qty: number; name: string }[]> {
+  const q = new URLSearchParams({ altType: 'location', altId: LOCATION_ID() })
+  const o = await ghl(`/payments/orders/${encodeURIComponent(id)}?${q}`)
+  return (o.items ?? []).map((i: any) => ({ qty: Number(i.qty ?? 1) || 1, name: String(i.name || i.product?.name || '') }))
+}
+export async function getContact(id: string): Promise<{ phone: string | null; email: string | null }> {
+  const d = await ghl(`/contacts/${encodeURIComponent(id)}`)
+  const c = d.contact ?? d
+  return { phone: c.phone ?? null, email: c.email ?? null }
+}
+export async function addContactTags(contactId: string, tags: string[]) {
+  return ghl(`/contacts/${encodeURIComponent(contactId)}/tags`, { method: 'POST', body: JSON.stringify({ tags }) })
+}
+// What the contact wrote to me after a given time (text messages, newest last).
+export async function getInboundSince(contactId: string, sinceMs: number): Promise<{ body: string; at: number }[]> {
+  const q = new URLSearchParams({ locationId: LOCATION_ID(), contactId })
+  const s = await ghl(`/conversations/search?${q}`)
+  const convo = (s.conversations ?? [])[0]
+  if (!convo?.id) return []
+  const m = await ghl(`/conversations/${encodeURIComponent(convo.id)}/messages?limit=50`)
+  const list: any[] = m.messages?.messages ?? m.messages ?? []
+  return list
+    .filter(x => x.direction === 'inbound' && x.body && Date.parse(x.dateAdded) > sinceMs)
+    .map(x => ({ body: String(x.body), at: Date.parse(x.dateAdded) }))
+    .sort((a, b) => a.at - b.at)
+}
