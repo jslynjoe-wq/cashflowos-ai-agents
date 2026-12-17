@@ -1,28 +1,58 @@
-// 👉 This is a normal tab — safe to tweak. It reads the ONE `records` table,
-// filters to category==='content', and shows your marketing calendar. Copy this
-// file's shape (see docs/add-a-tab-prompt.md) when you add your own tab.
+// The content calendar (week or month) + a list of what's in view. Add a post,
+// pick its channel (WhatsApp Community, Instagram…), and for WhatsApp posts get
+// a one-tap "Open in WhatsApp" with the caption already typed.
+import Link from 'next/link'
 import { getRecords, m } from '@/lib/records'
-import Empty from '@/app/_components/Empty'
 import Stat from '@/app/_components/Stat'
+import { addPost, setPostStatus, removePost } from './actions'
 
 export const dynamic = 'force-dynamic'
 
-// The marketing calendar. category==='content'. Posts, reels, carousels AND ads
-// all live here — the kind is in `meta.format`, the channel in `meta.platform`.
-// A content item moves draft → scheduled → posted (its `status`).
-export default async function Content() {
-  const all = await getRecords()
-  const rows = all
-    .filter(r => r.category === 'content')
-    // Soonest date first; undated rows sink to the bottom.
-    .sort((a, b) => ((a.due_date ?? '9999') < (b.due_date ?? '9999') ? -1 : 1))
+const PLATFORMS = ['WhatsApp Community', 'Instagram', 'Facebook', 'LinkedIn', 'TikTok', 'Other']
+const cls = (p: string) => {
+  const x = p.toLowerCase()
+  return x.includes('whatsapp') ? 'wa' : x.includes('insta') ? 'ig' : x.includes('face') ? 'fb' : x.includes('linked') ? 'li' : x.includes('tik') ? 'tt' : ''
+}
+const iso = (d: Date) => d.toISOString().slice(0, 10)
+const addDays = (d: Date, n: number) => new Date(d.getTime() + n * 86_400_000)
+const monday = (d: Date) => addDays(d, -((d.getUTCDay() + 6) % 7))
+const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
+export default async function Content({ searchParams }: { searchParams: Promise<{ view?: string; d?: string; err?: string }> }) {
+  const sp = await searchParams
+  const todayStr = iso(new Date(Date.now() + 8 * 3_600_000)) // Malaysia date
+  const view = sp.view === 'month' ? 'month' : 'week'
+  const anchor = new Date((/^\d{4}-\d{2}-\d{2}$/.test(sp.d ?? '') ? sp.d! : todayStr) + 'T00:00:00Z')
+
+  let start: Date, days: number, title: string, prev: Date, next: Date
+  if (view === 'week') {
+    start = monday(anchor); days = 7
+    prev = addDays(start, -7); next = addDays(start, 7)
+    title = `${start.toLocaleDateString('en-MY', { day: 'numeric', month: 'short', timeZone: 'UTC' })} – ${addDays(start, 6).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}`
+  } else {
+    const first = new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth(), 1))
+    start = monday(first)
+    const last = new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() + 1, 0))
+    days = Math.ceil(((monday(last).getTime() - start.getTime()) / 86_400_000 + 7) / 7) * 7
+    prev = new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() - 1, 1))
+    next = new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() + 1, 1))
+    title = anchor.toLocaleDateString('en-MY', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  }
+  const href = (d: Date, v = view) => `/content?view=${v}&d=${iso(d)}`
+
+  const rows = (await getRecords()).filter(r => r.category === 'content')
+  const byDay = new Map<string, typeof rows>()
+  for (const r of rows) if (r.due_date) byDay.set(r.due_date, [...(byDay.get(r.due_date) ?? []), r])
+  const cells = Array.from({ length: days }, (_, i) => addDays(start, i))
+  const inView = rows
+    .filter(r => r.due_date && r.due_date >= iso(cells[0]) && r.due_date <= iso(cells[cells.length - 1]))
+    .sort((a, b) => ((a.due_date ?? '') + (a.meta?.time ?? '') < (b.due_date ?? '') + (b.meta?.time ?? '') ? -1 : 1))
   const count = (s: string) => rows.filter(r => (r.status || '').toLowerCase() === s).length
 
   return (
     <>
       <h1 className="ph">Content 📣</h1>
-      <p className="cap">Your marketing calendar — posts, reels, carousels & ads.</p>
+      <p className="cap">Your posting calendar. WhatsApp community posts get a one-tap “Open in WhatsApp” with the caption ready to send.</p>
 
       <div className="grid">
         <Stat label="Drafts" value={count('draft')} />
@@ -30,41 +60,71 @@ export default async function Content() {
         <Stat label="Posted" value={count('posted')} />
       </div>
 
-      {rows.length === 0 ? (
-        <Empty label="content" />
+      <div className="calnav">
+        <Link className="btn sm ghost" href={href(prev)}>‹</Link>
+        <Link className="btn sm ghost" href={href(new Date(todayStr + 'T00:00:00Z'))}>Today</Link>
+        <Link className="btn sm ghost" href={href(next)}>›</Link>
+        <h3>{title}</h3>
+        <Link className={`btn sm ${view === 'week' ? '' : 'ghost'}`} href={href(anchor, 'week')}>Week</Link>
+        <Link className={`btn sm ${view === 'month' ? '' : 'ghost'}`} href={href(anchor, 'month')}>Month</Link>
+      </div>
+
+      <div className={`cal ${view}`}>
+        {DOW.map(d => <div className="dh" key={d}>{d}</div>)}
+        {cells.map(d => {
+          const k = iso(d)
+          const out = view === 'month' && d.getUTCMonth() !== anchor.getUTCMonth()
+          return (
+            <div key={k} className={`dc${out ? ' out' : ''}${k === todayStr ? ' today' : ''}`}>
+              <span className="dn">{d.getUTCDate()}</span>
+              {(byDay.get(k) ?? []).map(r => (
+                <span key={r.id} className={`ev ${cls(String(m(r, 'platform')))}${r.status === 'posted' ? ' done' : ''}`} title={r.title}>
+                  {r.meta?.time ? `${r.meta.time} ` : ''}{r.title}
+                </span>
+              ))}
+            </div>
+          )
+        })}
+      </div>
+
+      <h3 style={{ margin: '0 0 6px' }}>In this {view} ({inView.length})</h3>
+      {inView.length === 0 ? (
+        <div className="empty">Nothing planned in this {view}. Add a post below.</div>
       ) : (
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>Title</th>
-              <th>Format</th>
-              <th>Platform</th>
-              <th>Status</th>
-              <th>Date</th>
-              <th>Views</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(r => {
-              const status = (r.status || '').toLowerCase()
-              return (
-                <tr key={r.id}>
-                  <td data-label="Title">{r.title}</td>
-                  <td data-label="Format">{m(r, 'format')}</td>
-                  <td data-label="Platform">{m(r, 'platform')}</td>
-                  <td data-label="Status">
-                    <span className={`pill ${status}`}>{r.status || '—'}</span>
-                  </td>
-                  <td data-label="Date">{r.due_date ?? '—'}</td>
-                  <td data-label="Views">
-                    {r.meta?.views != null ? Number(r.meta.views).toLocaleString('en-MY') : '—'}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+        inView.map(r => {
+          const platform = String(m(r, 'platform'))
+          const share = r.notes ? `https://wa.me/?text=${encodeURIComponent(r.notes)}` : null
+          return (
+            <div key={r.id} className="card" style={{ padding: 12, marginBottom: 8 }}>
+              <strong>{r.title}</strong> <span className={`pill ${(r.status || '').toLowerCase()}`}>{r.status}</span>{' '}
+              <small>{r.due_date}{r.meta?.time ? ` ${r.meta.time}` : ''} · {platform}</small>
+              {r.notes ? <p style={{ whiteSpace: 'pre-wrap', margin: '6px 0', fontSize: 13 }}>{r.notes}</p> : null}
+              <div className="btnrow" style={{ flexWrap: 'wrap' }}>
+                {share && cls(platform) === 'wa' && <a className="btn sm" href={share} target="_blank" rel="noreferrer">Open in WhatsApp</a>}
+                {r.status !== 'posted' && (
+                  <form action={setPostStatus}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="status" value="posted" /><button className="btn sm ghost" type="submit">Mark posted</button></form>
+                )}
+                <form action={removePost}><input type="hidden" name="id" value={r.id} /><button className="btn sm danger" type="submit">Delete</button></form>
+              </div>
+            </div>
+          )
+        })
       )}
+
+      <h3 style={{ margin: '18px 0 6px' }}>Add a post</h3>
+      {sp.err ? <div className="banner warn">⚠️ Add a title and a date.</div> : null}
+      <form action={addPost} style={{ display: 'grid', gap: 8, maxWidth: 560, marginBottom: 24 }}>
+        <input className="login-input" name="title" placeholder="Title *" required />
+        <textarea className="login-input" name="caption" rows={4} placeholder="Caption / message to post" />
+        <div className="btnrow" style={{ flexWrap: 'wrap' }}>
+          <input className="login-input" type="date" name="date" defaultValue={todayStr} required style={{ flex: 1 }} />
+          <input className="login-input" type="time" name="time" defaultValue="13:00" style={{ flex: 1 }} />
+        </div>
+        <select className="login-input" name="platform" defaultValue="WhatsApp Community">
+          {PLATFORMS.map(p => <option key={p}>{p}</option>)}
+        </select>
+        <button className="btn" type="submit">Add to calendar</button>
+      </form>
     </>
   )
 }

@@ -184,7 +184,7 @@ const lead = (r: Rec) => {
   const wa = waLink(r.meta?.phone)
   const d = daysSince(stageSince(r)) ?? 0
   return (
-    `• <b>${esc(r.title)}</b> — ${r.amount ? rm(r.amount) : 'no value'}, ${d}d` +
+    `• <b>${esc(r.title)}</b> — ${d}d` +
     (wa ? ` · <a href="${wa}">WhatsApp</a>` : '')
   )
 }
@@ -207,7 +207,7 @@ function buildBrief(
   const close = leads.filter((r) => /ready to pay|hrdc/i.test(stageOf(r))).sort(byWait)
   if (close.length) {
     parts.push(
-      `💰 <b>Close today</b> (${close.length} · ${rm(sum(close))})\n` +
+      `💰 <b>Close today</b> (${close.length})\n` +
         close.slice(0, 8).map((r) => lead(r) + (/hrdc/i.test(stageOf(r)) ? ' · HRDC' : '')).join('\n') +
         (close.length > 8 ? `\n…and ${close.length - 8} more` : ''),
     )
@@ -217,7 +217,7 @@ function buildBrief(
   const stuck = leads.filter((r) => isStuck(stageOf(r))).sort(byWait)
   if (stuck.length) {
     parts.push(
-      `🎯 <b>Chase</b> — top 5 of ${stuck.length} stuck (${rm(f.stuckValue)})\n` +
+      `🎯 <b>Chase</b> — top 5 of ${stuck.length} stuck\n` +
         stuck.slice(0, 5).map((r) => `${lead(r)} · <i>${esc(objectionOf(stageOf(r)))}</i>`).join('\n'),
     )
   }
@@ -231,7 +231,7 @@ function buildBrief(
   parts.push(
     (posts.length
       ? `📣 <b>Post today</b> (1PM)\n` +
-        posts.map((r) => `• ${esc(r.title)}${r.notes ? `\n  <i>${esc(r.notes)}</i>` : ''}`).join('\n')
+        posts.map((r) => `• ${esc(r.title)}${r.meta?.platform ? ` (${esc(String(r.meta.platform))})` : ''}${r.notes ? `\n  <i>${esc(r.notes)}</i>` : ''}${r.notes && /whatsapp/i.test(String(r.meta?.platform || '')) ? `\n  <a href="https://wa.me/?text=${encodeURIComponent(r.notes)}">Open in WhatsApp ✍️</a>` : ''}`).join('\n')
       : `📣 <b>Post today</b>: nothing scheduled.`) +
       (missed.length
         ? `\n⚠️ Not marked posted: ${missed.map((r) => `${esc(r.title)} (${r.due_date!.slice(5)})`).join(', ')}`
@@ -251,8 +251,8 @@ function buildBrief(
   // 📊 Pipeline snapshot.
   parts.push(
     `📊 <b>Pipeline</b> (CM1D)\n` +
-      `${f.open} open · ${rm(f.openValue)} · ${f.stuck} stuck` +
-      (f.won ? ` · ${f.won} paid in 90d (${rm(f.wonValue)})` : '') +
+      `${f.open} open · ${f.stuck} stuck` +
+      (f.won ? ` · ${f.won} paid in 90d` : '') +
       (syncError ? `\n⚠️ ${esc(syncError)}` : ''),
   )
 

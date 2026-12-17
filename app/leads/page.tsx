@@ -1,4 +1,4 @@
-import { getRecords, rm, type Rec } from '@/lib/records'
+import { getRecords, type Rec } from '@/lib/records'
 import { getPipeline, stageOf, stageSince, daysSince, isStuck, waLink } from '@/lib/stages'
 import { getLastSync } from '@/lib/ghl-sync'
 import Empty from '@/app/_components/Empty'
@@ -21,7 +21,7 @@ function Card({ r }: { r: Rec }) {
     <div className="kc">
       <p className="t">{r.title}</p>
       <p className="s">
-        {r.amount ? rm(r.amount) : 'No value'} · {days == null ? '—' : `${days}d in stage`}
+        {days == null ? '—' : `${days}d in stage`}
       </p>
       {(wa || ghl) && (
         <p className="a">
@@ -66,7 +66,7 @@ export default async function Leads() {
             return (
               <div className={`col${isStuck(st.name) ? ' stuck' : ''}`} key={st.name} id={encodeURIComponent(st.name)}>
                 <h3 style={{ textTransform: 'none' }}>
-                  {st.name} <span style={{ color: 'var(--dim)' }}>({inCol.length}{st.value ? ` · ${rm(st.value)}` : ''})</span>
+                  {st.name} <span style={{ color: 'var(--dim)' }}>({inCol.length})</span>
                 </h3>
                 {inCol.length === 0 ? (
                   <p className="kc s" style={{ color: 'var(--dim)' }}>No leads here.</p>

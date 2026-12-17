@@ -196,13 +196,10 @@ export function runBotTool(name: string, input: any, rows: Rec[]): string {
       const p = getPipeline(rows)
       return JSON.stringify({
         source: 'GoHighLevel CM1D Hot Leads (synced daily)',
-        stages: p.stages.map(s => ({ stage: s.name, leads: s.count, value: rm(s.value) })),
+        stages: p.stages.map(s => ({ stage: s.name, leads: s.count })),
         open_leads: p.open,
-        open_pipeline_value: rm(p.openValue),
         stuck_objection_or_no_reply: p.stuck,
-        stuck_value: rm(p.stuckValue),
         paid_last_90_days: p.won,
-        paid_value: rm(p.wonValue),
         oldest_stuck_days: p.oldestStuckDays,
       })
     }
@@ -224,11 +221,10 @@ export function runBotTool(name: string, input: any, rows: Rec[]): string {
           name: r.title,
           stage: stageOf(r),
           objection: objectionOf(stageOf(r)),
-          value: rm(r.amount),
           days_in_stage: daysSince(stageSince(r)),
         }))
         .sort((a, b) => (b.days_in_stage ?? 0) - (a.days_in_stage ?? 0))
-      return JSON.stringify({ count: out.length, total_value: rm(sum(pick)), leads: out.slice(0, 40), truncated: out.length > 40 })
+      return JSON.stringify({ count: out.length, leads: out.slice(0, 40), truncated: out.length > 40 })
     }
 
     if (name === 'tasks_due') {
@@ -284,7 +280,6 @@ export function runBotTool(name: string, input: any, rows: Rec[]): string {
             name: r.meta?.customer || r.title,
             company: r.meta?.company || null,
             stage: r.category === 'lead' ? stageOf(r) : null,
-            value: r.category === 'lead' ? rm(r.amount) : null,
             last_contact: last,
             days_since_contact: days,
             next: r.meta?.next || null,
@@ -297,9 +292,7 @@ export function runBotTool(name: string, input: any, rows: Rec[]): string {
 
     if (name === 'pending_vs_won') {
       const leads = rows.filter(r => r.category === 'lead')
-      const won = sum(leads.filter(r => isWon(stageOf(r))))
-      const pending = sum(leads.filter(r => isOpen(stageOf(r))))
-      return JSON.stringify({ won, pending, display: { won: rm(won), pending: rm(pending) } })
+      return JSON.stringify({ won_count: leads.filter(r => isWon(stageOf(r))).length, open_count: leads.filter(r => isOpen(stageOf(r))).length })
     }
 
     if (name === 'attention_today') {
@@ -309,11 +302,11 @@ export function runBotTool(name: string, input: any, rows: Rec[]): string {
         .map(r => ({ task: r.title, owner: r.meta?.owner || null, due_date: r.due_date }))
       const stuckLeads = rows
         .filter(r => r.category === 'lead' && isStuck(stageOf(r)))
-        .map(r => ({ lead: r.title, stage: stageOf(r), value: rm(r.amount), days_in_stage: daysSince(stageSince(r)) ?? 0 }))
+        .map(r => ({ lead: r.title, stage: stageOf(r), days_in_stage: daysSince(stageSince(r)) ?? 0 }))
         .sort((a, b) => b.days_in_stage - a.days_in_stage)
       const readyToPay = rows
         .filter(r => r.category === 'lead' && /ready to pay|hrdc/i.test(stageOf(r)))
-        .map(r => ({ lead: r.title, stage: stageOf(r), value: rm(r.amount), days_in_stage: daysSince(stageSince(r)) ?? 0 }))
+        .map(r => ({ lead: r.title, stage: stageOf(r), days_in_stage: daysSince(stageSince(r)) ?? 0 }))
       return JSON.stringify({
         ready_to_pay_close_these_first: readyToPay,
         stuck_leads_longest_first: stuckLeads.slice(0, 10),
@@ -341,7 +334,6 @@ export function runBotTool(name: string, input: any, rows: Rec[]): string {
         name: person.meta?.customer || person.title,
         company: person.meta?.company || null,
         stage_or_status: person.status,
-        deal_value: person.category === 'lead' ? rm(person.amount) : null,
         last_contact: person.meta?.last_contact || null,
         next_step: person.meta?.next || null,
         instruction:

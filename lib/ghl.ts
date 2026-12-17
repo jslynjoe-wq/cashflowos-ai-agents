@@ -119,3 +119,61 @@ export async function addContactNote(contactId: string, body: string) {
     body: JSON.stringify({ body }),
   })
 }
+
+// Find contacts by name / phone / email / company (for the In-house Training list).
+export type ContactHit = { id: string; name: string; phone: string | null; email: string | null; company: string | null }
+export async function searchContacts(q: string): Promise<ContactHit[]> {
+  const query = q.trim().slice(0, 75)
+  if (!query) return []
+  const data = await ghl(`/contacts/?locationId=${LOCATION_ID()}&query=${encodeURIComponent(query)}&limit=10`)
+  return (data.contacts ?? []).map((c: any) => ({
+    id: c.id,
+    name: c.contactName || [c.firstName, c.lastName].filter(Boolean).join(' ') || 'Unnamed',
+    phone: c.phone ?? null,
+    email: c.email ?? null,
+    company: c.companyName ?? null,
+  }))
+}
+
+// My GHL conversations, newest first (follows cursor pages, max 5 x 100).
+// One batch call gives every lead's chat state, so the app never asks GHL per lead.
+export type Convo = {
+  contactId: string
+  convoId: string
+  lastMessageDate: number
+  lastInboundWa: number | null   // last time THEY wrote on WhatsApp (opens the 24h reply window)
+  lastManual: number | null      // last time I wrote by hand
+  lastDirection: 'inbound' | 'outbound' | null
+  unread: number
+}
+export async function getMyConversations(): Promise<Map<string, Convo>> {
+  const out = new Map<string, Convo>()
+  let after = ''
+  for (let page = 0; page < 5; page++) {
+    const q = new URLSearchParams({
+      locationId: LOCATION_ID(),
+      assignedTo: MY_USER_ID(),
+      limit: '100',
+      sortBy: 'last_message_date',
+      sort: 'desc',
+    })
+    const data = await ghl(`/conversations/search?${q}${after}`)
+    const items: any[] = data.conversations ?? []
+    for (const c of items) {
+      if (!c.contactId || out.has(c.contactId)) continue
+      out.set(c.contactId, {
+        contactId: c.contactId,
+        convoId: c.id,
+        lastMessageDate: Number(c.lastMessageDate || 0),
+        lastInboundWa: c.lastInboundWhatsappMessageDate ? Number(c.lastInboundWhatsappMessageDate) : null,
+        lastManual: c.lastManualMessageDate ? Number(c.lastManualMessageDate) : null,
+        lastDirection: c.lastMessageDirection === 'inbound' || c.lastMessageDirection === 'outbound' ? c.lastMessageDirection : null,
+        unread: Number(c.unreadCount || 0),
+      })
+    }
+    const last = items[items.length - 1]
+    if (items.length < 100 || !last?.sort?.[0]) break
+    after = `&startAfterDate=${last.sort[0]}`
+  }
+  return out
+}
