@@ -15,7 +15,8 @@ export default async function Attendees({ searchParams }: { searchParams: Promis
   const [res, all] = await Promise.all([listAttendees(), getRecords()])
   const extras = all.filter(r => r.category === 'extra')
   const pending = extras.filter(r => r.status !== 'Complete')
-  const doneCount = extras.length - pending.length
+  const completed = extras.filter(r => r.status === 'Complete')
+  const doneCount = completed.length
   const rows = [...res.rows].reverse()
   const events = new Map<string, number>()
   for (const a of res.rows) events.set(a.event || '—', (events.get(a.event || '—') || 0) + 1)
@@ -47,7 +48,7 @@ export default async function Attendees({ searchParams }: { searchParams: Promis
       </details>
 
       {pending.length === 0 ? (
-        <div className="empty">{extras.length === 0 ? 'Nothing yet — tap “Scan GHL orders”.' : `All done ✅ (${doneCount} completed)`}</div>
+        <div className="empty">{extras.length === 0 ? 'Nothing yet — tap “Scan GHL orders”.' : 'All done ✅'}</div>
       ) : (
         pending.map(r => {
           const people: Person[] = r.meta?.people ?? []
@@ -72,7 +73,30 @@ export default async function Attendees({ searchParams }: { searchParams: Promis
           )
         })
       )}
-      {doneCount > 0 && pending.length > 0 ? <p className="cap">{doneCount} completed.</p> : null}
+
+      <h4 style={{ margin: '16px 0 6px' }}>Completed ({doneCount})</h4>
+      {completed.length === 0 ? (
+        <div className="empty">Nothing completed yet.</div>
+      ) : (
+        <table className="tbl">
+          <thead><tr><th>Buyer</th><th>Tickets</th><th>Other attendees</th><th></th></tr></thead>
+          <tbody>
+            {completed.map(r => (
+              <tr key={r.id}>
+                <td data-label="Buyer">{r.title}</td>
+                <td data-label="Tickets">{r.meta?.tickets}</td>
+                <td data-label="Other attendees">{((r.meta?.people ?? []) as Person[]).map(p => p.name).filter(Boolean).join(', ') || '—'}</td>
+                <td>
+                  <form action={setExtraStatus}>
+                    <input type="hidden" name="id" value={r.id} /><input type="hidden" name="status" value="Replied" />
+                    <button className="btn sm ghost" type="submit">Reopen</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
 
       <h3 style={{ margin: '22px 0 6px' }}>Attendee list</h3>
       {!res.ok ? (
