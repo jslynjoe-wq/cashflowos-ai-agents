@@ -18,6 +18,7 @@ export default async function Requests({ searchParams }: { searchParams: Promise
   const { msg, type } = await searchParams
   const all = (await getRecords()).filter(r => r.category === 'docreq')
   const open = all.filter(r => r.status !== 'Done')
+  const done = all.filter(r => r.status === 'Done')
   const shown = type ? open.filter(r => r.meta?.type === type) : open
   const count = (t: string) => open.filter(r => r.meta?.type === t).length
 
@@ -72,6 +73,29 @@ export default async function Requests({ searchParams }: { searchParams: Promise
             </div>
           </div>
         ))
+      )}
+
+      <h3 style={{ margin: '22px 0 6px' }}>Completed ({done.length})</h3>
+      {done.length === 0 ? (
+        <div className="empty">Nothing completed yet.</div>
+      ) : (
+        <table className="tbl">
+          <thead><tr><th>Contact</th><th>Document</th><th></th></tr></thead>
+          <tbody>
+            {done.map(r => (
+              <tr key={r.id}>
+                <td data-label="Contact">{r.title}</td>
+                <td data-label="Document">{r.meta?.type}</td>
+                <td>
+                  <form action={setDocStatus}>
+                    <input type="hidden" name="id" value={r.id} /><input type="hidden" name="status" value="To do" />
+                    <button className="btn sm ghost" type="submit">Reopen</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </>
   )
