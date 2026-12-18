@@ -237,3 +237,27 @@ export async function getInboundSince(contactId: string, sinceMs: number): Promi
     .map(x => ({ body: String(x.body), at: Date.parse(x.dateAdded) }))
     .sort((a, b) => a.at - b.at)
 }
+
+// Conversations whose messages mention a word (GHL searches message text), newest first.
+export async function searchConversationsByText(term: string, sinceMs: number): Promise<{ contactId: string; convoId: string; name: string; phone: string | null; email: string | null; lastAt: number }[]> {
+  const out: any[] = []
+  let after = ''
+  for (let page = 0; page < 3; page++) {
+    const q = new URLSearchParams({ locationId: LOCATION_ID(), query: term, limit: '100', sortBy: 'last_message_date', sort: 'desc' })
+    const data = await ghl(`/conversations/search?${q}${after}`)
+    const items: any[] = data.conversations ?? []
+    for (const c of items) {
+      if (Number(c.lastMessageDate || 0) < sinceMs) return out
+      out.push({ contactId: c.contactId, convoId: c.id, name: c.contactName || c.fullName || 'Unnamed', phone: c.phone ?? null, email: c.email ?? null, lastAt: Number(c.lastMessageDate || 0) })
+    }
+    const last = items[items.length - 1]
+    if (items.length < 100 || !last?.sort?.[0]) break
+    after = `&startAfterDate=${last.sort[0]}`
+  }
+  return out
+}
+export async function getConversationMessages(convoId: string, limit = 50): Promise<{ body: string; at: number; inbound: boolean }[]> {
+  const m = await ghl(`/conversations/${encodeURIComponent(convoId)}/messages?limit=${limit}`)
+  const list: any[] = m.messages?.messages ?? m.messages ?? []
+  return list.filter(x => x.body).map(x => ({ body: String(x.body), at: Date.parse(x.dateAdded), inbound: x.direction === 'inbound' }))
+}
