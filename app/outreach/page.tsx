@@ -3,7 +3,7 @@ import { getTouches } from '@/lib/touches'
 import { getMyConversations, GHL_KEY, type Convo } from '@/lib/ghl'
 import { daysSince } from '@/lib/stages'
 import ShotBadge from '@/app/_components/ShotBadge'
-import { shotNotes } from '@/lib/shots'
+import { shotNotes, noteOf } from '@/lib/shots'
 
 export const dynamic = 'force-dynamic'
 
@@ -44,7 +44,7 @@ export default async function Outreach() {
               const d = daysSince(new Date(o.at).toISOString())
               return (
                 <tr key={o.name}>
-                  <td data-label="Lead">{o.name}<ShotBadge note={o.cid ? notes.get(o.cid) : undefined} /></td>
+                  <td data-label="Lead">{o.name}<ShotBadge note={noteOf(notes, { contact_id: o.cid }, o.name)} /></td>
                   <td data-label="Stage">{o.stage}</td>
                   <td data-label="When">{d === 0 ? 'Today' : `${d}d ago`}</td>
                   <td data-label="Source">{o.via}</td>

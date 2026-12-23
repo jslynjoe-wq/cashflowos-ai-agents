@@ -1,9 +1,10 @@
 import { getRecords } from '@/lib/records'
 import { BILLING_TEMPLATE } from '@/lib/docreq'
 import ShotBadge from '@/app/_components/ShotBadge'
-import { shotNotes } from '@/lib/shots'
+import { shotNotes, noteOf } from '@/lib/shots'
 import Stat from '@/app/_components/Stat'
 import OpenInGhl from '@/app/_components/OpenInGhl'
+import { matchToGhl, noteToGhl } from '@/app/ghl-actions'
 import { scanDocRequests, checkDocReplies, setDocStatus } from './actions'
 
 export const dynamic = 'force-dynamic'
@@ -60,7 +61,7 @@ export default async function Requests({ searchParams }: { searchParams: Promise
             <strong>{r.title}</strong> · <span className="pill">{r.meta?.type}</span>{' '}
             <span className={`pill ${r.status === 'Asked' ? 'pending' : 'new'}`}>{r.status}</span>
             <br /><small>{[r.meta?.phone, r.meta?.email].filter(Boolean).join(' · ')} · asked {ago(r.meta?.requested_at)}</small>
-            <ShotBadge note={r.meta?.contact_id ? notes.get(r.meta.contact_id) : undefined} />
+            <ShotBadge note={noteOf(notes, r.meta, r.title)} />
             {r.meta?.snippet ? <p style={{ whiteSpace: 'pre-wrap', margin: '6px 0', fontSize: 13, color: 'var(--ink-soft)' }}>“{r.meta.snippet}”</p> : null}
             {r.meta?.reply_text ? (
               <div style={{ background: 'var(--paper-2)', padding: 10, borderRadius: 10, margin: '6px 0' }}>
@@ -72,6 +73,14 @@ export default async function Requests({ searchParams }: { searchParams: Promise
               <OpenInGhl contactId={r.meta?.contact_id} message={BILLING_TEMPLATE} location={LOCATION} />
               {r.status === 'To do' && <form action={setDocStatus}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="status" value="Asked" /><button className="btn sm ghost" type="submit">I asked</button></form>}
               <form action={setDocStatus}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="status" value="Done" /><button className="btn sm" type="submit">✓ Done</button></form>
+            </div>
+            <div className="btnrow" style={{ flexWrap: 'wrap', marginTop: 6 }}>
+              {!r.meta?.contact_id && (r.meta?.phone || /\d{8}/.test(r.title.replace(/\D/g, ''))) ? (
+                <form action={matchToGhl}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="path" value="/requests" /><button className="btn sm" type="submit">Match to GHL name</button></form>
+              ) : null}
+              {r.meta?.contact_id ? (
+                <form action={noteToGhl}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="path" value="/requests" /><button className="btn sm ghost" type="submit">{r.meta?.ghl_noted_at ? '📝 Noted in GHL ✓' : '📝 Note in GHL'}</button></form>
+              ) : null}
             </div>
           </div>
         ))

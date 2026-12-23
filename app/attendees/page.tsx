@@ -1,6 +1,6 @@
 import { listAttendees } from '@/lib/attendees'
 import ShotBadge from '@/app/_components/ShotBadge'
-import { shotNotes } from '@/lib/shots'
+import { shotNotes, noteOf } from '@/lib/shots'
 import Stat from '@/app/_components/Stat'
 import { getRecords } from '@/lib/records'
 import { ASK_TEMPLATE, type Person } from '@/lib/extras'
@@ -57,7 +57,7 @@ export default async function Attendees({ searchParams }: { searchParams: Promis
               <strong>{r.title}</strong> · {r.meta?.tickets} tickets{r.meta?.orders > 1 ? ` (${r.meta.orders} orders)` : ''}{' '}
               <span className={`pill ${r.status === 'Replied' ? 'paid' : r.status === 'Asked' ? 'pending' : 'new'}`}>{r.status}</span>
               <br /><small>{[r.meta?.phone, r.meta?.email].filter(Boolean).join(' · ')} · {r.meta?.event}</small>
-              <ShotBadge note={r.meta?.contact_id ? notes.get(r.meta.contact_id) : undefined} />
+              <ShotBadge note={noteOf(notes, r.meta, r.title)} />
               {people.length > 0 && (
                 <table className="tbl" style={{ margin: '8px 0' }}>
                   <thead><tr><th>Name</th><th>Phone</th><th>Email</th></tr></thead>

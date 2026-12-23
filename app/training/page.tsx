@@ -1,7 +1,7 @@
 import { getRecords, m } from '@/lib/records'
 import { searchContacts, GHL_KEY, type ContactHit } from '@/lib/ghl'
 import ShotBadge from '@/app/_components/ShotBadge'
-import { shotNotes } from '@/lib/shots'
+import { shotNotes, noteOf } from '@/lib/shots'
 import Stat from '@/app/_components/Stat'
 import { addInquiry, updateInquiry, removeInquiry } from './actions'
 
@@ -108,7 +108,7 @@ export default async function Training({ searchParams }: { searchParams: Promise
             <span className={`pill ${r.status.toLowerCase()}`}>{r.status}</span>
             <br />
             <small>{[m(r, 'phone'), m(r, 'email')].filter(x => x !== '—').join(' · ')}</small>
-            <ShotBadge note={r.meta?.contact_id ? notes.get(r.meta.contact_id) : undefined} />
+            <ShotBadge note={noteOf(notes, r.meta, r.title)} />
             <div style={{ display: 'grid', gap: 6, gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', margin: '8px 0' }}>
               <select className="login-input" name="status" defaultValue={r.status}>
                 {STATUSES.map(s => <option key={s}>{s}</option>)}
