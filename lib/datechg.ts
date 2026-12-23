@@ -1,5 +1,6 @@
 import 'server-only'
 import { supabase, supabaseConfigured } from './supabase'
+import { paidContactIds, hasPaidTag } from './paid'
 import { searchConversationsByText, getConversationMessages, getInboundSince } from './ghl'
 import { ownWords } from './docreq'
 
@@ -29,7 +30,14 @@ export async function scanDateChanges(): Promise<{ found: number; added: number;
   const hits = new Map<string, Awaited<ReturnType<typeof searchConversationsByText>>[number]>()
   for (const t of TERMS) for (const c of await searchConversationsByText(t, since)) if (c.contactId && !hits.has(c.convoId)) hits.set(c.convoId, c)
 
-  const list = [...hits.values()]
+  // Paid students only: a paid ticket order in GHL, or a purchase tag.
+  const paid = await paidContactIds()
+  const isPaid = (c: { contactId: string; tags: string[] }) => paid.has(c.contactId) || hasPaidTag(c.tags)
+  const list = [...hits.values()].filter(isPaid)
+  // Tidy: untouched auto-found rows for people who never paid are removed.
+  const { data: stale } = await supabase.from('records').select('id,meta').eq('category', 'datechg').eq('source', 'ghl').eq('status', 'To do')
+  const drop = (stale ?? []).filter(r => r.meta?.contact_id && !paid.has(r.meta.contact_id)).map(r => r.id)
+  if (drop.length) await supabase.from('records').delete().in('id', drop)
   const found: { c: (typeof list)[number]; snippet: string; at: number }[] = []
   for (let i = 0; i < list.length; i += 6) {
     await Promise.all(list.slice(i, i + 6).map(async c => {

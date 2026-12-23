@@ -239,7 +239,7 @@ export async function getInboundSince(contactId: string, sinceMs: number): Promi
 }
 
 // Conversations whose messages mention a word (GHL searches message text), newest first.
-export async function searchConversationsByText(term: string, sinceMs: number): Promise<{ contactId: string; convoId: string; name: string; phone: string | null; email: string | null; lastAt: number }[]> {
+export async function searchConversationsByText(term: string, sinceMs: number): Promise<{ contactId: string; convoId: string; name: string; phone: string | null; email: string | null; lastAt: number; tags: string[] }[]> {
   const out: any[] = []
   let after = ''
   for (let page = 0; page < 3; page++) {
@@ -248,7 +248,7 @@ export async function searchConversationsByText(term: string, sinceMs: number): 
     const items: any[] = data.conversations ?? []
     for (const c of items) {
       if (Number(c.lastMessageDate || 0) < sinceMs) return out
-      out.push({ contactId: c.contactId, convoId: c.id, name: c.contactName || c.fullName || 'Unnamed', phone: c.phone ?? null, email: c.email ?? null, lastAt: Number(c.lastMessageDate || 0) })
+      out.push({ contactId: c.contactId, convoId: c.id, name: c.contactName || c.fullName || 'Unnamed', phone: c.phone ?? null, email: c.email ?? null, lastAt: Number(c.lastMessageDate || 0), tags: Array.isArray(c.tags) ? c.tags.map((t: any) => String(t).toLowerCase()) : [] })
     }
     const last = items[items.length - 1]
     if (items.length < 100 || !last?.sort?.[0]) break
