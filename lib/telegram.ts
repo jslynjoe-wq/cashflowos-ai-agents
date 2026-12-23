@@ -135,3 +135,19 @@ export async function sendPhoto(chatId: string | number, photoUrl: string, capti
   if (!res.ok) console.error('[CFO] Telegram sendPhoto failed:', res.status, await res.text().catch(() => ''))
   return res.ok
 }
+
+// Download a file the user sent (a photo). Returns the bytes + mime type, or null.
+export async function downloadTelegramFile(fileId: string): Promise<{ base64: string; mime: string } | null> {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim()
+  if (!token) return null
+  const info = await fetch(`https://api.telegram.org/bot${token}/getFile?file_id=${encodeURIComponent(fileId)}`).then(r => r.json()).catch(() => null)
+  const path: string | undefined = info?.result?.file_path
+  if (!path) return null
+  const res = await fetch(`https://api.telegram.org/file/bot${token}/${path}`)
+  if (!res.ok) return null
+  const buf = Buffer.from(await res.arrayBuffer())
+  if (buf.length > 5_000_000) return null // Claude's image limit
+  const ext = path.split('.').pop()?.toLowerCase()
+  const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : ext === 'gif' ? 'image/gif' : 'image/jpeg'
+  return { base64: buf.toString('base64'), mime }
+}
