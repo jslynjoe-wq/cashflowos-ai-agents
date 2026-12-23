@@ -2,6 +2,8 @@ import { getRecords } from '@/lib/records'
 import { getTouches } from '@/lib/touches'
 import { getMyConversations, GHL_KEY, type Convo } from '@/lib/ghl'
 import { daysSince } from '@/lib/stages'
+import ShotBadge from '@/app/_components/ShotBadge'
+import { shotNotes } from '@/lib/shots'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,16 +15,17 @@ export default async function Outreach() {
   let err = ''
   if (GHL_KEY()) { try { convos = await getMyConversations() } catch { err = 'GHL chat history unavailable right now.' } }
 
-  const list = new Map<string, { name: string; stage: string; at: number; via: string }>()
+  const notes = shotNotes(rows)
+  const list = new Map<string, { name: string; stage: string; at: number; via: string; cid?: string }>()
   for (const r of rows.filter(x => x.category === 'lead')) {
     const c = r.meta?.contact_id ? convos.get(r.meta.contact_id) : undefined
-    if (c?.lastManual && Date.now() - c.lastManual < 30 * 86_400_000) list.set(r.title, { name: r.title, stage: r.status, at: c.lastManual, via: 'GHL message' })
+    if (c?.lastManual && Date.now() - c.lastManual < 30 * 86_400_000) list.set(r.title, { name: r.title, stage: r.status, at: c.lastManual, via: 'GHL message', cid: r.meta?.contact_id })
   }
   for (const t of touches) {
     const at = Date.parse(t.at)
     const cur = list.get(t.name)
     const stage = rows.find(r => r.category === 'lead' && r.title === t.name)?.status ?? '—'
-    if (!cur || at > cur.at) list.set(t.name, { name: t.name, stage, at, via: 'You tapped “contacted”' })
+    if (!cur || at > cur.at) list.set(t.name, { name: t.name, stage, at, via: 'You tapped “contacted”', cid: t.contact_id ?? undefined })
   }
   const out = [...list.values()].sort((a, b) => b.at - a.at)
 
@@ -41,7 +44,7 @@ export default async function Outreach() {
               const d = daysSince(new Date(o.at).toISOString())
               return (
                 <tr key={o.name}>
-                  <td data-label="Lead">{o.name}</td>
+                  <td data-label="Lead">{o.name}<ShotBadge note={o.cid ? notes.get(o.cid) : undefined} /></td>
                   <td data-label="Stage">{o.stage}</td>
                   <td data-label="When">{d === 0 ? 'Today' : `${d}d ago`}</td>
                   <td data-label="Source">{o.via}</td>
