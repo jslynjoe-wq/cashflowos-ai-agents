@@ -1,11 +1,12 @@
 import type { Priority } from '@/lib/priority'
 import { waLink } from '@/lib/stages'
 import { markContacted } from '@/app/outreach/actions'
+import { shotDate, type ShotNote } from '@/lib/shots'
 
 const LOCATION = process.env.GHL_LOCATION_ID?.trim() || 'CPj3hFQUoD6vi8H3KFET'
 
 // The Priority 10: who to message first, why, and whether their chat is open.
-export default function PriorityList({ items, note }: { items: Priority[]; note?: string }) {
+export default function PriorityList({ items, note, notes }: { items: Priority[]; note?: string; notes?: Map<string, ShotNote> }) {
   if (items.length === 0) return <div className="empty">{note || 'No open leads yet — sync from GHL on the Leads tab.'}</div>
   return (
     <div className="prio">
@@ -23,6 +24,10 @@ export default function PriorityList({ items, note }: { items: Priority[]; note?
                   {p.chat === 'open' ? '🟢 Chat open' : p.chat === 'replied' ? '🟡 Chat closed' : '⚪ No chat'}
                 </span>
               </p>
+              {(() => {
+                const n = r.meta?.contact_id ? notes?.get(r.meta.contact_id) : undefined
+                return n ? <p className="shotnote">📸 {shotDate(n.at)} · {n.label}{n.summary ? ` — ${n.summary.slice(0, 120)}` : ''}</p> : null
+              })()}
               <ul className="why">
                 {p.reasons.map(x => <li key={x}>{x}</li>)}
               </ul>
