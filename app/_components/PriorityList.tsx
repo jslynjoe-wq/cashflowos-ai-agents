@@ -1,7 +1,7 @@
 import type { Priority } from '@/lib/priority'
 import { waLink } from '@/lib/stages'
 import { markContacted } from '@/app/outreach/actions'
-import { shotDate, type ShotNote } from '@/lib/shots'
+import { shotDate, noteOf, type ShotNote } from '@/lib/shots'
 
 const LOCATION = process.env.GHL_LOCATION_ID?.trim() || 'CPj3hFQUoD6vi8H3KFET'
 
@@ -25,7 +25,7 @@ export default function PriorityList({ items, note, notes }: { items: Priority[]
                 </span>
               </p>
               {(() => {
-                const n = r.meta?.contact_id ? notes?.get(r.meta.contact_id) : undefined
+                const n = noteOf(notes, r.meta, r.title)
                 return n ? <p className="shotnote">📸 {shotDate(n.at)} · {n.label}{n.summary ? ` — ${n.summary.slice(0, 120)}` : ''}</p> : null
               })()}
               <ul className="why">

@@ -2,7 +2,7 @@ import { getRecords, type Rec } from '@/lib/records'
 import { getPipeline, stageOf, stageSince, daysSince, isStuck, waLink } from '@/lib/stages'
 import { getLastSync } from '@/lib/ghl-sync'
 import Empty from '@/app/_components/Empty'
-import { shotNotes, shotDate, type ShotNote } from '@/lib/shots'
+import { shotNotes, shotDate, noteOf, type ShotNote } from '@/lib/shots'
 import { syncNow, markLeadDone, reopenLead } from './actions'
 
 export const dynamic = 'force-dynamic'
@@ -91,7 +91,7 @@ export default async function Leads() {
                 {inCol.length === 0 ? (
                   <p className="kc s" style={{ color: 'var(--dim)' }}>No leads here.</p>
                 ) : (
-                  inCol.map(r => <Card key={r.id} r={r} note={r.meta?.contact_id ? notes.get(r.meta.contact_id) : undefined} />)
+                  inCol.map(r => <Card key={r.id} r={r} note={noteOf(notes, r.meta, r.title)} />)
                 )}
               </div>
             )
