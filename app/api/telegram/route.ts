@@ -15,6 +15,7 @@ import { BOT_ACTION_TOOLS, ACTION_TOOL_NAMES, runBotAction } from '@/lib/bot-act
 import { SCHEDULED } from '@/agents/registry'
 import { TEAM, DEPARTMENTS, LEADER } from '@/agents/team-meta'
 import { runTeamAgent } from '@/agents/team'
+import { handleScreenshot, handleShotButton } from '@/lib/screenshot-bot'
 import { setSetting } from '@/lib/settings'
 import { jarvisIdentity, jarvisName } from '@/jarvis/config'
 import { logRun } from '@/lib/runs'
@@ -132,6 +133,14 @@ async function handleCallback(cb: any): Promise<Response> {
     return Response.json({ ok: true })
   }
 
+  if (data.startsWith('shot:')) {
+    const [, idS, kind] = data.split(':')
+    await answerCallbackQuery(cbId, 'Adding…')
+    if (chatId && messageId) await editMessageReplyMarkup(chatId, messageId)
+    if (chatId) await sendMessage(chatId, await handleShotButton(Number(idS), kind))
+    return Response.json({ ok: true })
+  }
+
   const [verb, idStr] = data.split(':')
   const actionId = Number(idStr)
   if (!Number.isFinite(actionId) || (verb !== 'apr' && verb !== 'rej')) {
@@ -194,8 +203,12 @@ async function handleMessage(msg: any): Promise<Response> {
 
   const text: string = (msg.text || '').trim()
   if (!text) {
-    if (msg.photo || msg.document) {
-      await sendMessage(chatId, '📁 I don\'t file photos or documents any more — type your question or command instead.')
+    const fileId: string | undefined = msg.photo?.length ? msg.photo[msg.photo.length - 1].file_id : /^image\//.test(msg.document?.mime_type || '') ? msg.document.file_id : undefined
+    if (fileId) {
+      await sendMessage(chatId, '🔍 Reading your screenshot…')
+      after(() => handleScreenshot(chatId, fileId, (msg.caption || '').trim()))
+    } else if (msg.document) {
+      await sendMessage(chatId, '📁 I only read screenshots (images) — send the chat as a picture.')
     }
     return Response.json({ ok: true })
   }
