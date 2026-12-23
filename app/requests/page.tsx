@@ -1,5 +1,7 @@
 import { getRecords } from '@/lib/records'
 import { BILLING_TEMPLATE } from '@/lib/docreq'
+import ShotBadge from '@/app/_components/ShotBadge'
+import { shotNotes } from '@/lib/shots'
 import Stat from '@/app/_components/Stat'
 import OpenInGhl from '@/app/_components/OpenInGhl'
 import { scanDocRequests, checkDocReplies, setDocStatus } from './actions'
@@ -18,7 +20,9 @@ const ago = (iso?: string) => {
 // then tap Done.
 export default async function Requests({ searchParams }: { searchParams: Promise<{ msg?: string; type?: string }> }) {
   const { msg, type } = await searchParams
-  const all = (await getRecords()).filter(r => r.category === 'docreq')
+  const everything = await getRecords()
+  const notes = shotNotes(everything)
+  const all = everything.filter(r => r.category === 'docreq')
   const open = all.filter(r => r.status !== 'Done')
   const done = all.filter(r => r.status === 'Done')
   const shown = type ? open.filter(r => r.meta?.type === type) : open
@@ -56,6 +60,7 @@ export default async function Requests({ searchParams }: { searchParams: Promise
             <strong>{r.title}</strong> · <span className="pill">{r.meta?.type}</span>{' '}
             <span className={`pill ${r.status === 'Asked' ? 'pending' : 'new'}`}>{r.status}</span>
             <br /><small>{[r.meta?.phone, r.meta?.email].filter(Boolean).join(' · ')} · asked {ago(r.meta?.requested_at)}</small>
+            <ShotBadge note={r.meta?.contact_id ? notes.get(r.meta.contact_id) : undefined} />
             {r.meta?.snippet ? <p style={{ whiteSpace: 'pre-wrap', margin: '6px 0', fontSize: 13, color: 'var(--ink-soft)' }}>“{r.meta.snippet}”</p> : null}
             {r.meta?.reply_text ? (
               <div style={{ background: 'var(--paper-2)', padding: 10, borderRadius: 10, margin: '6px 0' }}>

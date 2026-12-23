@@ -1,5 +1,7 @@
 import { getRecords, m } from '@/lib/records'
 import { searchContacts, GHL_KEY, type ContactHit } from '@/lib/ghl'
+import ShotBadge from '@/app/_components/ShotBadge'
+import { shotNotes } from '@/lib/shots'
 import Stat from '@/app/_components/Stat'
 import { addInquiry, updateInquiry, removeInquiry } from './actions'
 
@@ -17,7 +19,9 @@ const ERR: Record<string, string> = {
 // contact search or typed in — then go through the list and offer a course.
 export default async function Training({ searchParams }: { searchParams: Promise<{ q?: string; err?: string }> }) {
   const { q = '', err } = await searchParams
-  const rows = (await getRecords()).filter(r => r.category === 'training')
+  const everything = await getRecords()
+  const notes = shotNotes(everything)
+  const rows = everything.filter(r => r.category === 'training')
   const onList = new Set(rows.map(r => r.external_id))
 
   let hits: ContactHit[] = []
@@ -104,6 +108,7 @@ export default async function Training({ searchParams }: { searchParams: Promise
             <span className={`pill ${r.status.toLowerCase()}`}>{r.status}</span>
             <br />
             <small>{[m(r, 'phone'), m(r, 'email')].filter(x => x !== '—').join(' · ')}</small>
+            <ShotBadge note={r.meta?.contact_id ? notes.get(r.meta.contact_id) : undefined} />
             <div style={{ display: 'grid', gap: 6, gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', margin: '8px 0' }}>
               <select className="login-input" name="status" defaultValue={r.status}>
                 {STATUSES.map(s => <option key={s}>{s}</option>)}
