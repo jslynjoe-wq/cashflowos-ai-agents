@@ -4,6 +4,8 @@
 import Link from 'next/link'
 import { getRecords, m } from '@/lib/records'
 import Stat from '@/app/_components/Stat'
+import PostShare from '@/app/_components/PostShare'
+import { getPostLibrary, fillPost, workshopDate, type Post } from '@/lib/workshop'
 import { addPost, setPostStatus, removePost } from './actions'
 
 export const dynamic = 'force-dynamic'
@@ -47,6 +49,18 @@ export default async function Content({ searchParams }: { searchParams: Promise<
   const inView = rows
     .filter(r => r.status !== 'posted' && r.due_date && r.due_date >= iso(cells[0]) && r.due_date <= iso(cells[cells.length - 1]))
     .sort((a, b) => ((a.due_date ?? '') + (a.meta?.time ?? '') < (b.due_date ?? '') + (b.meta?.time ?? '') ? -1 : 1))
+  // Post-library posts (titles start with "#15 …"): the caption is the library template with the
+  // [PLACEHOLDERS] filled in, plus the video link. Falls back to the note if the sheet can't be read.
+  let lib: { posts: Post[]; fields: Record<string, string> } | null = null
+  let libErr = false
+  if (inView.some(r => /^#\d+/.test(r.title) || r.meta?.post_no)) {
+    try { lib = await getPostLibrary() } catch { libErr = true }
+  }
+  const wDate = lib ? await workshopDate() : ''
+  const postOf = (r: (typeof rows)[number]) => {
+    const no = Number(r.meta?.post_no) || Number(r.title.match(/^#(\d+)/)?.[1])
+    return lib && no ? lib.posts.find(p => p.no === no) : undefined
+  }
   const count = (s: string) => rows.filter(r => (r.status || '').toLowerCase() === s).length
 
   return (
@@ -93,14 +107,19 @@ export default async function Content({ searchParams }: { searchParams: Promise<
       ) : (
         inView.map(r => {
           const platform = String(m(r, 'platform'))
-          const share = r.notes ? `https://wa.me/?text=${encodeURIComponent(r.notes)}` : null
+          const post = postOf(r)
+          const filled = post ? fillPost(post.template, lib!.fields, todayStr, wDate) : null
+          const caption = filled?.text || r.notes || ''
           return (
             <div key={r.id} className="card" style={{ padding: 12, marginBottom: 8 }}>
               <strong>{r.title}</strong> <span className={`pill ${(r.status || '').toLowerCase()}`}>{r.status}</span>{' '}
               <small>{r.due_date}{r.meta?.time ? ` ${r.meta.time}` : ''} · {platform}</small>
-              {r.notes ? <p style={{ whiteSpace: 'pre-wrap', margin: '6px 0', fontSize: 13 }}>{r.notes}</p> : null}
+              {caption ? <p style={{ whiteSpace: 'pre-wrap', margin: '6px 0', fontSize: 13 }}>{caption}</p> : null}
+              {post?.videoUrl ? <p style={{ margin: '4px 0', fontSize: 13 }}>🎬 <a href={post.videoUrl} target="_blank" rel="noreferrer">{post.video || 'Video'}</a></p> : post?.video ? <p style={{ margin: '4px 0', fontSize: 13 }}>🎬 {post.video} <small>(no link in the Post Library)</small></p> : null}
+              {filled?.missing.length ? <p style={{ margin: '4px 0', fontSize: 12, color: 'var(--clay-deep)' }}>⚠️ Still to fill in the sheet: {filled.missing.join(', ')}</p> : null}
+              {libErr && /^#\d+/.test(r.title) ? <p style={{ margin: '4px 0', fontSize: 12, color: 'var(--clay-deep)' }}>⚠️ Couldn’t read the Post Library sheet — showing the saved note only.</p> : null}
               <div className="btnrow" style={{ flexWrap: 'wrap' }}>
-                {share && cls(platform) === 'wa' && <a className="btn sm" href={share} target="_blank" rel="noreferrer">Open in WhatsApp</a>}
+                {caption && cls(platform) === 'wa' && <PostShare caption={caption} videoUrl={post?.videoUrl} />}
                 {r.status !== 'posted' && (
                   <form action={setPostStatus}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="status" value="posted" /><button className="btn sm ghost" type="submit">Mark posted</button></form>
                 )}
