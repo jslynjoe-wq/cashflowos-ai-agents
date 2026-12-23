@@ -2,7 +2,7 @@ import { getRecords, type Rec } from '@/lib/records'
 import { getPipeline, stageOf, stageSince, daysSince, isStuck, waLink } from '@/lib/stages'
 import { getLastSync } from '@/lib/ghl-sync'
 import Empty from '@/app/_components/Empty'
-import { syncNow } from './actions'
+import { syncNow, markLeadDone, reopenLead } from './actions'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,12 +29,24 @@ function Card({ r }: { r: Rec }) {
           {ghl && <a href={ghl} target="_blank" rel="noreferrer">Open in GHL</a>}
         </p>
       )}
+      {r.external_id && (
+        <form action={markLeadDone}>
+          <input type="hidden" name="key" value={r.external_id} />
+          <input type="hidden" name="name" value={r.title} />
+          <input type="hidden" name="stage" value={r.status} />
+          <button className="btn sm ghost" type="submit">✓ Done</button>
+        </form>
+      )}
     </div>
   )
 }
 
 export default async function Leads() {
-  const [rows, last] = await Promise.all([getRecords(), getLastSync()])
+  const [everything, last] = await Promise.all([getRecords({ withCompleted: true }), getLastSync()])
+  const doneKeys = new Set(everything.filter(r => r.category === 'done').map(r => r.meta?.key as string))
+  const isDone = (r: Rec) => !!r.external_id && doneKeys.has(r.external_id)
+  const rows = everything.filter(r => r.category !== 'done' && !(r.category === 'lead' && isDone(r)))
+  const completed = everything.filter(r => r.category === 'lead' && isDone(r))
   const leads = rows.filter(r => r.category === 'lead')
   const pipeline = getPipeline(rows, last.stages)
   const when = last.at
@@ -77,6 +89,30 @@ export default async function Leads() {
             )
           })}
         </div>
+      )}
+
+      <h3 style={{ margin: '22px 0 6px' }}>Completed ({completed.length})</h3>
+      <p className="cap">Leads you marked Done. They stay hidden after every GHL sync.</p>
+      {completed.length === 0 ? (
+        <div className="empty">Nothing completed yet.</div>
+      ) : (
+        <table className="tbl">
+          <thead><tr><th>Lead</th><th>Stage when done</th><th></th></tr></thead>
+          <tbody>
+            {completed.map(r => (
+              <tr key={r.id}>
+                <td data-label="Lead">{r.title}</td>
+                <td data-label="Stage when done">{r.status}</td>
+                <td>
+                  <form action={reopenLead}>
+                    <input type="hidden" name="key" value={r.external_id ?? ''} />
+                    <button className="btn sm ghost" type="submit">Reopen</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </>
   )

@@ -29,7 +29,10 @@ const RETIRED = new Set(['cash_in', 'cash_out', 'doc'])
 // A lead's `status` is its GoHighLevel stage name (see lib/stages.ts + lib/ghl-sync.ts).
 
 // Every tab calls this, then filters in its own way.
-export async function getRecords(): Promise<Rec[]> {
+// Leads you marked ✓ Done are kept in a small registry (category 'done', one row per
+// lead) so a GHL sync never brings them back. Every screen, the brief and the bot
+// read through here, so they all skip completed leads. Pass withCompleted to see them.
+export async function getRecords(opts?: { withCompleted?: boolean }): Promise<Rec[]> {
   // Before Supabase is wired (placeholder env), skip the fetch entirely — a bad
   // or unreachable URL otherwise hangs ~7s per request before failing. The
   // ConnStatus banner tells the user to add their keys. (Found in the live run.)
@@ -40,10 +43,17 @@ export async function getRecords(): Promise<Rec[]> {
     .order('created_at', { ascending: false })
   if (error) console.warn('[CFO] could not read records:', error.message)
   // Default meta to {} so a row added before the meta column existed never crashes a tab.
-  return (data ?? [])
+  const all = (data ?? [])
     .filter(r => !RETIRED.has(r.category))
     .map(r => ({ ...r, meta: r.meta ?? {} })) as Rec[]
+  if (opts?.withCompleted) return all
+  const done = new Set(all.filter(r => r.category === 'done').map(r => r.meta?.key as string))
+  return all.filter(r => r.category !== 'done' && !(r.category === 'lead' && r.external_id && done.has(r.external_id)))
 }
+
+// The registry key of a lead (its GHL opportunity row id).
+export const isLeadDone = (all: Rec[], lead: Rec) =>
+  !!lead.external_id && all.some(r => r.category === 'done' && r.meta?.key === lead.external_id)
 
 // Read one field out of a record's meta bag, with a dash fallback for display.
 export const m = (r: Rec, k: string) => {

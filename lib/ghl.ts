@@ -256,8 +256,8 @@ export async function searchConversationsByText(term: string, sinceMs: number): 
   }
   return out
 }
-export async function getConversationMessages(convoId: string, limit = 50): Promise<{ body: string; at: number; inbound: boolean }[]> {
+export async function getConversationMessages(convoId: string, limit = 50): Promise<{ body: string; at: number; inbound: boolean; files: number }[]> {
   const m = await ghl(`/conversations/${encodeURIComponent(convoId)}/messages?limit=${limit}`)
   const list: any[] = m.messages?.messages ?? m.messages ?? []
-  return list.filter(x => x.body).map(x => ({ body: String(x.body), at: Date.parse(x.dateAdded), inbound: x.direction === 'inbound' }))
+  return list.filter(x => x.body || x.attachments?.length).map(x => ({ body: String(x.body || ''), at: Date.parse(x.dateAdded), inbound: x.direction === 'inbound', files: Array.isArray(x.attachments) ? x.attachments.length : 0 }))
 }

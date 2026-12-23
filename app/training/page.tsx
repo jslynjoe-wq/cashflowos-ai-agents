@@ -92,11 +92,11 @@ export default async function Training({ searchParams }: { searchParams: Promise
         </form>
       </details>
 
-      <h3 style={{ margin: '0 0 6px' }}>The list ({rows.length})</h3>
-      {rows.length === 0 ? (
+      <h3 style={{ margin: '0 0 6px' }}>The list ({rows.filter(r => !['Booked', 'Lost'].includes(r.status)).length})</h3>
+      {rows.filter(r => !['Booked', 'Lost'].includes(r.status)).length === 0 ? (
         <div className="empty">No inquiries yet. Search a GHL contact above and tap “Add to list”.</div>
       ) : (
-        rows.map(r => (
+        rows.filter(r => !['Booked', 'Lost'].includes(r.status)).map(r => (
           <form key={r.id} action={updateInquiry} className="card" style={{ marginBottom: 10, padding: 12 }}>
             <input type="hidden" name="id" value={r.id} />
             <strong>{r.title}</strong>
@@ -119,6 +119,31 @@ export default async function Training({ searchParams }: { searchParams: Promise
             </div>
           </form>
         ))
+      )}
+      <h3 style={{ margin: '22px 0 6px' }}>Completed ({rows.filter(r => ['Booked', 'Lost'].includes(r.status)).length})</h3>
+      {rows.filter(r => ['Booked', 'Lost'].includes(r.status)).length === 0 ? (
+        <div className="empty">Nothing completed yet. Set an inquiry to Booked or Lost and Save.</div>
+      ) : (
+        <table className="tbl">
+          <thead><tr><th>Contact</th><th>Result</th><th>Course</th><th></th></tr></thead>
+          <tbody>
+            {rows.filter(r => ['Booked', 'Lost'].includes(r.status)).map(r => (
+              <tr key={r.id}>
+                <td data-label="Contact">{r.title}{m(r, 'company') !== '—' ? ` · ${m(r, 'company')}` : ''}</td>
+                <td data-label="Result"><span className={`pill ${r.status === 'Booked' ? 'won' : 'lost'}`}>{r.status}</span></td>
+                <td data-label="Course">{String(m(r, 'offered'))}</td>
+                <td>
+                  <form action={updateInquiry}>
+                    <input type="hidden" name="id" value={r.id} /><input type="hidden" name="status" value="New" />
+                    <input type="hidden" name="offered" value={r.meta.offered ?? ''} /><input type="hidden" name="weekday" value={r.meta.weekday ?? ''} />
+                    <input type="hidden" name="headcount" value={r.meta.headcount ?? ''} /><input type="hidden" name="notes" value={r.notes ?? ''} />
+                    <button className="btn sm ghost" type="submit">Reopen</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
       <datalist id="courses">{COURSES.map(c => <option key={c} value={c} />)}</datalist>
     </>

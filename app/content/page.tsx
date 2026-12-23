@@ -45,7 +45,7 @@ export default async function Content({ searchParams }: { searchParams: Promise<
   for (const r of rows) if (r.due_date) byDay.set(r.due_date, [...(byDay.get(r.due_date) ?? []), r])
   const cells = Array.from({ length: days }, (_, i) => addDays(start, i))
   const inView = rows
-    .filter(r => r.due_date && r.due_date >= iso(cells[0]) && r.due_date <= iso(cells[cells.length - 1]))
+    .filter(r => r.status !== 'posted' && r.due_date && r.due_date >= iso(cells[0]) && r.due_date <= iso(cells[cells.length - 1]))
     .sort((a, b) => ((a.due_date ?? '') + (a.meta?.time ?? '') < (b.due_date ?? '') + (b.meta?.time ?? '') ? -1 : 1))
   const count = (s: string) => rows.filter(r => (r.status || '').toLowerCase() === s).length
 
@@ -109,6 +109,27 @@ export default async function Content({ searchParams }: { searchParams: Promise<
             </div>
           )
         })
+      )}
+
+      <h3 style={{ margin: '18px 0 6px' }}>Completed ({rows.filter(r => r.status === 'posted').length})</h3>
+      {rows.filter(r => r.status === 'posted').length === 0 ? (
+        <div className="empty">Nothing posted yet.</div>
+      ) : (
+        <table className="tbl">
+          <thead><tr><th>Post</th><th>Channel</th><th>Date</th><th></th></tr></thead>
+          <tbody>
+            {rows.filter(r => r.status === 'posted').sort((a, b) => ((a.due_date ?? '') < (b.due_date ?? '') ? 1 : -1)).slice(0, 50).map(r => (
+              <tr key={r.id}>
+                <td data-label="Post">{r.title}</td>
+                <td data-label="Channel">{String(m(r, 'platform'))}</td>
+                <td data-label="Date">{r.due_date ?? '—'}</td>
+                <td>
+                  <form action={setPostStatus}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="status" value="scheduled" /><button className="btn sm ghost" type="submit">Reopen</button></form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
 
       <h3 style={{ margin: '18px 0 6px' }}>Add a post</h3>

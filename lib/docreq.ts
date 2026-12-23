@@ -46,11 +46,16 @@ export async function scanRequests(): Promise<{ found: number; added: number; me
   for (let i = 0; i < list.length; i += 6) {
     await Promise.all(list.slice(i, i + 6).map(async c => {
       try {
-        const msgs = (await getConversationMessages(c.convoId, 40)).filter(m => m.inbound && m.at >= since)
-        for (const m of msgs) {
+        const all = await getConversationMessages(c.convoId, 40)
+        for (const m of all.filter(x => x.inbound && x.at >= since)) {
           const text = ownWords(m.body)
           const type = DOC_TYPES.find(t => PATTERNS[t].test(text))
-          if (type) { found.push({ c, type, snippet: text.slice(0, 280), at: m.at }); break }
+          if (!type) continue
+          // Already handled? You (or an automation) wrote back after the request with a file
+          // attached or the word invoice/receipt/quotation — treat it as done, don't re-list it.
+          const handled = all.some(x => !x.inbound && x.at > m.at && (x.files > 0 || PATTERNS[type].test(ownWords(x.body))))
+          if (!handled) found.push({ c, type, snippet: text.slice(0, 280), at: m.at })
+          break
         }
       } catch { /* one bad chat must not stop the scan */ }
     }))
