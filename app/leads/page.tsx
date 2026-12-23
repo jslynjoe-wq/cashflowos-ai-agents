@@ -2,6 +2,7 @@ import { getRecords, type Rec } from '@/lib/records'
 import { getPipeline, stageOf, stageSince, daysSince, isStuck, waLink } from '@/lib/stages'
 import { getLastSync } from '@/lib/ghl-sync'
 import Empty from '@/app/_components/Empty'
+import { shotNotes, shotDate, type ShotNote } from '@/lib/shots'
 import { syncNow, markLeadDone, reopenLead } from './actions'
 
 export const dynamic = 'force-dynamic'
@@ -11,15 +12,21 @@ export const dynamic = 'force-dynamic'
 // that's who to chase. Each card: value, days in stage, WhatsApp + GHL links.
 const LOCATION = process.env.GHL_LOCATION_ID?.trim() || 'CPj3hFQUoD6vi8H3KFET'
 
-function Card({ r }: { r: Rec }) {
+function Card({ r, note }: { r: Rec; note?: ShotNote }) {
   const days = daysSince(stageSince(r))
   const wa = waLink(r.meta?.phone)
   const ghl = r.meta?.contact_id
     ? `https://app.gohighlevel.com/v2/location/${LOCATION}/contacts/detail/${r.meta.contact_id}`
     : null
   return (
-    <div className="kc">
+    <div className={`kc${note ? ' shot' : ''}`}>
       <p className="t">{r.title}</p>
+      {note && (
+        <p className="shotnote" title={note.summary}>
+          📸 {shotDate(note.at)} · {note.label}{note.count > 1 ? ` (×${note.count})` : ''}
+          {note.summary ? <><br />{note.summary.slice(0, 90)}</> : null}
+        </p>
+      )}
       <p className="s">
         {days == null ? '—' : `${days}d in stage`}
       </p>
@@ -47,6 +54,7 @@ export default async function Leads() {
   const isDone = (r: Rec) => !!r.external_id && doneKeys.has(r.external_id)
   const rows = everything.filter(r => r.category !== 'done' && !(r.category === 'lead' && isDone(r)))
   const completed = everything.filter(r => r.category === 'lead' && isDone(r))
+  const notes = shotNotes(everything)
   const leads = rows.filter(r => r.category === 'lead')
   const pipeline = getPipeline(rows, last.stages)
   const when = last.at
@@ -83,7 +91,7 @@ export default async function Leads() {
                 {inCol.length === 0 ? (
                   <p className="kc s" style={{ color: 'var(--dim)' }}>No leads here.</p>
                 ) : (
-                  inCol.map(r => <Card key={r.id} r={r} />)
+                  inCol.map(r => <Card key={r.id} r={r} note={r.meta?.contact_id ? notes.get(r.meta.contact_id) : undefined} />)
                 )}
               </div>
             )

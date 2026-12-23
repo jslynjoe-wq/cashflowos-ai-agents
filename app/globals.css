@@ -388,3 +388,7 @@ code {
 .cal .ev.wa { border-left-color: #25D366; } .cal .ev.ig { border-left-color: #E1306C; } .cal .ev.fb { border-left-color: #1877F2; }
 .cal .ev.li { border-left-color: #0A66C2; } .cal .ev.tt { border-left-color: #111; } .cal .ev.done { opacity: .55; text-decoration: line-through; }
 @media (max-width: 768px) { .cal .dc { min-height: 70px; padding: 3px; } .cal .ev { font-size: 10.5px; padding: 3px 4px; } }
+
+/* Leads you sent a screenshot of */
+.kc.shot { border-left: 3px solid var(--clay); }
+.shotnote { margin: 2px 0 6px; font-size: 12px; font-weight: 600; color: var(--clay-deep); }

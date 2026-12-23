@@ -8,6 +8,7 @@ import PriorityList from '@/app/_components/PriorityList'
 import { getMyConversations, GHL_KEY, type Convo } from '@/lib/ghl'
 import { scoreLeads } from '@/lib/priority'
 import { getTouches, touchMap } from '@/lib/touches'
+import { shotNotes } from '@/lib/shots'
 
 export const dynamic = 'force-dynamic'
 
@@ -55,7 +56,7 @@ export default async function Dashboard() {
       {/* Priority 10 */}
       <p className="rowlabel">Priority 10 — message these first</p>
       {convoErr && <div className="banner warn">⚠️ {convoErr}</div>}
-      <PriorityList items={top} />
+      <PriorityList items={top} notes={shotNotes(rows)} />
 
       {/* Row 2 — every GHL stage, in board order */}
       <FunnelBar pipeline={pipeline} syncedAt={last.at} />
