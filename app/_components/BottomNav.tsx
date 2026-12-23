@@ -21,6 +21,7 @@ const MORE: MoreTab[] = [
   { href: '/training', label: 'In-house', ico: '🏫' },
   { href: '/tasks', label: 'Tasks', ico: '✅' },
   { href: '/requests', label: 'Doc Requests', ico: '🧾' },
+  { href: '/date-changes', label: 'Date Changes', ico: '📅' },
   { href: '/attendees', label: 'Attendees', ico: '🎟️' },
   { href: '/employees', label: 'AI Team', ico: '🤖' },
 ]
