@@ -1,10 +1,12 @@
 import { getRecords } from '@/lib/records'
-import { BILLING_TEMPLATE, BILLING_TAG } from '@/lib/docreq'
+import { BILLING_TEMPLATE } from '@/lib/docreq'
 import Stat from '@/app/_components/Stat'
-import { scanDocRequests, checkDocReplies, askBilling, setDocStatus } from './actions'
+import OpenInGhl from '@/app/_components/OpenInGhl'
+import { scanDocRequests, checkDocReplies, setDocStatus } from './actions'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
+const LOCATION = process.env.GHL_LOCATION_ID?.trim() || 'CPj3hFQUoD6vi8H3KFET'
 
 const ago = (iso?: string) => {
   const d = iso ? Math.floor((Date.now() - Date.parse(iso)) / 86_400_000) : null
@@ -12,7 +14,7 @@ const ago = (iso?: string) => {
 }
 
 // People asking for an invoice, receipt or quotation. Scan finds them in your GHL
-// chats; "Ask in GHL" sends the billing-details message; you issue the document,
+// chats; "Open in GHL" takes you to the chat to ask for billing details; you issue the document,
 // then tap Done.
 export default async function Requests({ searchParams }: { searchParams: Promise<{ msg?: string; type?: string }> }) {
   const { msg, type } = await searchParams
@@ -41,14 +43,9 @@ export default async function Requests({ searchParams }: { searchParams: Promise
       </form>
 
       <details style={{ marginBottom: 12 }}>
-        <summary className="cap" style={{ cursor: 'pointer' }}>Message template + how to send it automatically in GHL</summary>
+        <summary className="cap" style={{ cursor: 'pointer' }}>Message template</summary>
         <pre style={{ whiteSpace: 'pre-wrap', background: 'var(--paper-2)', padding: 12, borderRadius: 10, fontSize: 13 }}>{BILLING_TEMPLATE}</pre>
-        <ol style={{ fontSize: 13, color: 'var(--ink-soft)' }}>
-          <li>In GHL → Automation → Workflows → new workflow.</li>
-          <li>Trigger: <b>Contact Tag</b> → tag added → <code>{BILLING_TAG}</code>.</li>
-          <li>Action: <b>Send WhatsApp</b> (or SMS/Email) with the message above. Outside the 24-hour window WhatsApp needs an approved template with the same text.</li>
-          <li>Then tap <b>Ask in GHL</b> on a request below.</li>
-        </ol>
+        <p className="cap">Open the contact in GHL, paste this message into the chat, then tap “I asked”.</p>
       </details>
 
       {shown.length === 0 ? (
@@ -67,8 +64,8 @@ export default async function Requests({ searchParams }: { searchParams: Promise
               </div>
             ) : null}
             <div className="btnrow" style={{ flexWrap: 'wrap', marginTop: 6 }}>
-              {r.status === 'To do' && <form action={askBilling}><input type="hidden" name="id" value={r.id} /><button className="btn sm" type="submit">Ask in GHL</button></form>}
-              {r.status === 'To do' && <form action={setDocStatus}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="status" value="Asked" /><button className="btn sm ghost" type="submit">I already asked</button></form>}
+              <OpenInGhl contactId={r.meta?.contact_id} message={BILLING_TEMPLATE} location={LOCATION} />
+              {r.status === 'To do' && <form action={setDocStatus}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="status" value="Asked" /><button className="btn sm ghost" type="submit">I asked</button></form>}
               <form action={setDocStatus}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="status" value="Done" /><button className="btn sm" type="submit">✓ Done</button></form>
             </div>
           </div>

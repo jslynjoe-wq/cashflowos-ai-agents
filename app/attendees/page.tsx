@@ -1,11 +1,13 @@
 import { listAttendees } from '@/lib/attendees'
 import Stat from '@/app/_components/Stat'
 import { getRecords } from '@/lib/records'
-import { ASK_TEMPLATE, ASK_TAG, type Person } from '@/lib/extras'
-import { scanOrders, checkExtraReplies, askViaGhl, setExtraStatus } from './actions'
+import { ASK_TEMPLATE, type Person } from '@/lib/extras'
+import OpenInGhl from '@/app/_components/OpenInGhl'
+import { scanOrders, checkExtraReplies, setExtraStatus } from './actions'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
+const LOCATION = process.env.GHL_LOCATION_ID?.trim() || 'CPj3hFQUoD6vi8H3KFET'
 
 // Attendees = the Google Sheet (the database), read live through its Apps Script
 // web app. EventOps Entry (Telegram) adds rows; Attendee Collector chases the
@@ -37,14 +39,9 @@ export default async function Attendees({ searchParams }: { searchParams: Promis
         <button className="btn sm ghost" formAction={checkExtraReplies} type="submit">💬 Check for replies</button>
       </form>
       <details style={{ marginBottom: 12 }}>
-        <summary className="cap" style={{ cursor: 'pointer' }}>Message template + how to send it automatically in GHL</summary>
+        <summary className="cap" style={{ cursor: 'pointer' }}>Message template</summary>
         <pre style={{ whiteSpace: 'pre-wrap', background: 'var(--paper-2)', padding: 12, borderRadius: 10, fontSize: 13 }}>{ASK_TEMPLATE}</pre>
-        <ol style={{ fontSize: 13, color: 'var(--ink-soft)' }}>
-          <li>In GHL → Automation → Workflows → new workflow.</li>
-          <li>Trigger: <b>Contact Tag</b> → tag added → <code>{ASK_TAG}</code>.</li>
-          <li>Action: <b>Send WhatsApp</b> (or SMS/Email) with the message above. Outside the 24-hour window WhatsApp needs an approved template with the same text.</li>
-          <li>Then tap <b>Ask in GHL</b> on a buyer below — it adds the tag and the workflow sends the message.</li>
-        </ol>
+        <p className="cap">Open the buyer in GHL, paste this message into the chat, then tap “I asked”.</p>
       </details>
 
       {pending.length === 0 ? (
@@ -65,8 +62,8 @@ export default async function Attendees({ searchParams }: { searchParams: Promis
               )}
               {r.status === 'Replied' && people.length === 0 && r.meta?.reply_text ? <p style={{ whiteSpace: 'pre-wrap', fontSize: 13 }}>{r.meta.reply_text}</p> : null}
               <div className="btnrow" style={{ flexWrap: 'wrap', marginTop: 6 }}>
-                {r.status === 'To ask' && <form action={askViaGhl}><input type="hidden" name="id" value={r.id} /><button className="btn sm" type="submit">Ask in GHL</button></form>}
-                {r.status === 'To ask' && <form action={setExtraStatus}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="status" value="Asked" /><button className="btn sm ghost" type="submit">I already asked</button></form>}
+                {r.status !== 'Replied' && <OpenInGhl contactId={r.meta?.contact_id} message={ASK_TEMPLATE} location={LOCATION} />}
+                {r.status === 'To ask' && <form action={setExtraStatus}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="status" value="Asked" /><button className="btn sm ghost" type="submit">I asked</button></form>}
                 <form action={setExtraStatus}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="status" value="Complete" /><button className="btn sm" type="submit">✓ Complete</button></form>
               </div>
             </div>

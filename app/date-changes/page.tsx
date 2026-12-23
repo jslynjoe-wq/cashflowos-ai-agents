@@ -1,10 +1,12 @@
 import { getRecords } from '@/lib/records'
-import { DATE_TEMPLATE, DATE_TAG } from '@/lib/datechg'
+import { DATE_TEMPLATE } from '@/lib/datechg'
 import Stat from '@/app/_components/Stat'
-import { scanDates, checkDates, addDateChange, askNewDate, updateDateChange } from './actions'
+import OpenInGhl from '@/app/_components/OpenInGhl'
+import { scanDates, checkDates, addDateChange, updateDateChange } from './actions'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
+const LOCATION = process.env.GHL_LOCATION_ID?.trim() || 'CPj3hFQUoD6vi8H3KFET'
 
 const ago = (iso?: string) => {
   const d = iso ? Math.floor((Date.now() - Date.parse(iso)) / 86_400_000) : null
@@ -36,7 +38,7 @@ export default async function DateChanges({ searchParams }: { searchParams: Prom
       </form>
 
       <details style={{ marginBottom: 12 }}>
-        <summary className="cap" style={{ cursor: 'pointer' }}>Add one by hand · message template · GHL workflow</summary>
+        <summary className="cap" style={{ cursor: 'pointer' }}>Add one by hand · message template</summary>
         <form action={addDateChange} style={{ display: 'grid', gap: 8, maxWidth: 480, margin: '8px 0' }}>
           <input className="login-input" name="name" placeholder="Name *" required />
           <input className="login-input" name="phone" placeholder="Phone" />
@@ -44,12 +46,7 @@ export default async function DateChanges({ searchParams }: { searchParams: Prom
           <button className="btn sm" type="submit">Add request</button>
         </form>
         <pre style={{ whiteSpace: 'pre-wrap', background: 'var(--paper-2)', padding: 12, borderRadius: 10, fontSize: 13 }}>{DATE_TEMPLATE}</pre>
-        <ol style={{ fontSize: 13, color: 'var(--ink-soft)' }}>
-          <li>In GHL → Automation → Workflows → new workflow.</li>
-          <li>Trigger: <b>Contact Tag</b> → tag added → <code>{DATE_TAG}</code>.</li>
-          <li>Action: <b>Send WhatsApp</b> (or SMS/Email) with the message above. Outside the 24-hour window WhatsApp needs an approved template with the same text.</li>
-          <li>Then tap <b>Ask in GHL</b> on a request below.</li>
-        </ol>
+        <p className="cap">Open the contact in GHL, paste this message into the chat, then tap “I asked”.</p>
       </details>
 
       {open.length === 0 ? (
@@ -71,13 +68,13 @@ export default async function DateChanges({ searchParams }: { searchParams: Prom
               <input className="login-input" name="new_date" defaultValue={r.meta?.new_date ?? ''} placeholder="Moved to (e.g. 14 Feb 2027)" />
               <div className="btnrow" style={{ flexWrap: 'wrap' }}>
                 <button className="btn sm ghost" name="status" value={r.status} type="submit">Save</button>
-                {r.status === 'To do' && <button className="btn sm ghost" name="status" value="Asked" type="submit">I already asked</button>}
+                {r.status === 'To do' && <button className="btn sm ghost" name="status" value="Asked" type="submit">I asked</button>}
                 <button className="btn sm" name="status" value="Done" type="submit">✓ Done</button>
               </div>
             </form>
-            {r.status === 'To do' && r.meta?.contact_id ? (
-              <form action={askNewDate} style={{ marginTop: 6 }}><input type="hidden" name="id" value={r.id} /><button className="btn sm" type="submit">Ask in GHL</button></form>
-            ) : null}
+            <div className="btnrow" style={{ flexWrap: 'wrap', marginTop: 6 }}>
+              <OpenInGhl contactId={r.meta?.contact_id} message={DATE_TEMPLATE} location={LOCATION} />
+            </div>
           </div>
         ))
       )}
