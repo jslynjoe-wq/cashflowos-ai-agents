@@ -16,13 +16,13 @@ export async function handleScreenshot(chatId: number, fileId: string, caption: 
     const ex = await analyzeScreenshot(file.base64, file.mime, apiKey, caption)
     if (!ex) { await sendMessage(chatId, '⚠️ I couldn\'t read that screenshot. Try a clearer one with the contact name at the top.'); return }
 
-    const { hit, sure } = await matchContact(ex)
+    const { hit, sure, error } = await matchContact(ex)
     const paid = hit ? await isPaid(hit.id) : false
     const id = await saveShot(ex, hit)
 
     const who = hit
       ? `${esc(hit.name)}${hit.company ? ` · ${esc(hit.company)}` : ''} — ${sure ? 'matched in GHL' : '<i>possible match in GHL, please check</i>'}${paid ? ' · ✅ paid student' : ''}`
-      : `${esc(ex.contact_name || 'Unknown')}${ex.phone ? ` · ${esc(ex.phone)}` : ''} — <i>not found in GHL</i>`
+      : `${esc(ex.contact_name || 'Unknown')}${ex.phone ? ` · ${esc(ex.phone)}` : ''} — <i>${error ? `GHL lookup failed: ${esc(error)}` : 'not found in GHL'}</i>`
     const tags = ex.intents.map(i => LABEL[i]).join(', ') || LABEL.other
     const people = ex.people.length ? `\n\n<b>Attendees in the chat:</b>\n${ex.people.map(p => `• ${esc(p.name)} ${esc(p.phone)} ${esc(p.email)}`).join('\n')}` : ''
     const text = `📸 <b>${who}</b>\n${tags}\n\n${esc(ex.summary)}${ex.new_date ? `\n📅 Wants: ${esc(ex.new_date)}` : ''}${people}`

@@ -125,10 +125,11 @@ export type ContactHit = { id: string; name: string; phone: string | null; email
 export async function searchContacts(q: string): Promise<ContactHit[]> {
   const query = q.trim().slice(0, 75)
   if (!query) return []
-  const data = await ghl(`/contacts/?locationId=${LOCATION_ID()}&query=${encodeURIComponent(query)}&limit=10`)
+  // The current search endpoint (finds by name, phone in any format, email or company).
+  const data = await ghl('/contacts/search', { method: 'POST', body: JSON.stringify({ locationId: LOCATION_ID(), pageLimit: 10, query }) })
   return (data.contacts ?? []).map((c: any) => ({
     id: c.id,
-    name: c.contactName || [c.firstName, c.lastName].filter(Boolean).join(' ') || 'Unnamed',
+    name: c.contactName || [c.firstName, c.lastName].filter(Boolean).join(' ') || [c.firstNameLowerCase, c.lastNameLowerCase].filter(Boolean).join(' ') || 'Unnamed',
     phone: c.phone ?? null,
     email: c.email ?? null,
     company: c.companyName ?? null,

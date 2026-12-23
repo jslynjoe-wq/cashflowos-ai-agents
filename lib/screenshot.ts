@@ -74,7 +74,7 @@ export async function analyzeScreenshot(base64: string, mime: string, apiKey: st
 const digits = (s?: string | null) => String(s || '').replace(/\D/g, '')
 
 // Find the person in GHL: by phone first (exact tail match), else by name (flagged as a guess).
-export async function matchContact(ex: Extracted): Promise<{ hit: ContactHit | null; sure: boolean }> {
+export async function matchContact(ex: Extracted): Promise<{ hit: ContactHit | null; sure: boolean; error?: string }> {
   try {
     const d = digits(ex.phone)
     if (d.length >= 8) {
@@ -82,14 +82,23 @@ export async function matchContact(ex: Extracted): Promise<{ hit: ContactHit | n
       const tail = d.slice(-8)
       const exact = byPhone.find(h => digits(h.phone).endsWith(tail))
       if (exact) return { hit: exact, sure: true }
+      if (byPhone.length === 1) return { hit: byPhone[0], sure: false }
     }
     if (ex.contact_name && !/^\+?[\d\s-]+$/.test(ex.contact_name)) {
       const byName = await searchContacts(ex.contact_name)
       if (byName.length === 1) return { hit: byName[0], sure: false }
       const exactName = byName.find(h => h.name.toLowerCase() === ex.contact_name!.toLowerCase())
       if (exactName) return { hit: exactName, sure: false }
+      // Saved with only a first name? Try the first word.
+      const first = ex.contact_name.split(/\s+/)[0]
+      if (first && first.length > 2 && first !== ex.contact_name) {
+        const byFirst = await searchContacts(first)
+        if (byFirst.length === 1) return { hit: byFirst[0], sure: false }
+      }
     }
-  } catch { /* GHL down: continue without a match */ }
+  } catch (e: any) {
+    return { hit: null, sure: false, error: String(e?.message || e).slice(0, 160) }
+  }
   return { hit: null, sure: false }
 }
 
