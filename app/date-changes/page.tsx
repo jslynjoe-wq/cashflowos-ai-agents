@@ -23,7 +23,7 @@ export default async function DateChanges({ searchParams }: { searchParams: Prom
   return (
     <>
       <h1 className="ph">Date Changes 📅</h1>
-      <p className="cap">People asking to move to another date, from your GHL chats (last 30 days) or typed in by you.</p>
+      <p className="cap">People asking to move to another date, from paid students in your GHL chats (last 30 days) or typed in by you.</p>
       {msg ? <div className="banner">{msg}</div> : null}
 
       <div className="grid">
