@@ -1,5 +1,6 @@
 import 'server-only'
 import { sendMessage, sendWithButtons, downloadTelegramFile, esc, type InlineKeyboard } from './telegram'
+import { readLog } from './ghl-notes'
 import { analyzeScreenshot, matchContact, isPaid, saveShot, applyShot, type Intent } from './screenshot'
 
 const LABEL: Record<Intent, string> = {
@@ -19,13 +20,15 @@ export async function handleScreenshot(chatId: number, fileId: string, caption: 
     const { hit, sure, error } = await matchContact(ex)
     const paid = hit ? await isPaid(hit.id) : false
     const id = await saveShot(ex, hit)
+    let noteNow = ''
+    if (hit) { try { const { last } = await readLog(hit.id); noteNow = last ? `\n\n📝 <b>GHL note now:</b> ${esc(last.slice(0, 200))}` : '\n\n📝 <i>No “Contacted on…” note in GHL yet.</i>' } catch { /* notes are optional */ } }
 
     const who = hit
       ? `${esc(hit.name)}${hit.company ? ` · ${esc(hit.company)}` : ''} — ${sure ? 'matched in GHL' : '<i>possible match in GHL, please check</i>'}${paid ? ' · ✅ paid student' : ''}`
       : `${esc(ex.contact_name || 'Unknown')}${ex.phone ? ` · ${esc(ex.phone)}` : ''} — <i>${error ? `GHL lookup failed: ${esc(error)}` : 'not found in GHL'}</i>`
     const tags = ex.intents.map(i => LABEL[i]).join(', ') || LABEL.other
     const people = ex.people.length ? `\n\n<b>Attendees in the chat:</b>\n${ex.people.map(p => `• ${esc(p.name)} ${esc(p.phone)} ${esc(p.email)}`).join('\n')}` : ''
-    const text = `📸 <b>${who}</b>\n${tags}\n\n${esc(ex.summary)}${ex.new_date ? `\n📅 Wants: ${esc(ex.new_date)}` : ''}${people}`
+    const text = `📸 <b>${who}</b>\n${tags}\n\n${esc(ex.summary)}${ex.new_date ? `\n📅 Wants: ${esc(ex.new_date)}` : ''}${people}${noteNow}`
 
     if (!id) { await sendMessage(chatId, text + '\n\n<i>(Could not save it — Supabase is not connected.)</i>'); return }
     const b = (label: string, kind: string) => ({ text: label, callback_data: `shot:${id}:${kind}` })
@@ -35,7 +38,8 @@ export async function handleScreenshot(chatId: number, fileId: string, caption: 
       ex.intents.includes('inhouse_training') && b('➕ In-house Training', 'train'),
       ex.intents.includes('attendee_details') && ex.people.length > 0 && b('➕ Attendees', 'att'),
     ].filter(Boolean) as { text: string; callback_data: string }[]
-    const kb: InlineKeyboard = [...row1.map(x => [x]), [b('📞 I contacted them', 'touch')]]
+    const noteRow = hit ? [[b('📝 Update GHL note', 'note')], [b('📞 Add “called today” to GHL note', 'call')]] : []
+    const kb: InlineKeyboard = [...row1.map(x => [x]), ...noteRow, [b('📞 I contacted them', 'touch')]]
     await sendWithButtons(chatId, text, kb)
   } catch (e: any) {
     console.error('[CFO] screenshot failed:', e?.message || e)

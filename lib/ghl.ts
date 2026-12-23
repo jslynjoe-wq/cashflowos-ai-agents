@@ -262,3 +262,18 @@ export async function getConversationMessages(convoId: string, limit = 50): Prom
   const list: any[] = m.messages?.messages ?? m.messages ?? []
   return list.filter(x => x.body || x.attachments?.length).map(x => ({ body: String(x.body || ''), at: Date.parse(x.dateAdded), inbound: x.direction === 'inbound', files: Array.isArray(x.attachments) ? x.attachments.length : 0 }))
 }
+
+// ---------- Contact notes (the running "Contacted on … / called on …" log) ----------
+export type GhlNote = { id: string; body: string; at: number }
+export async function getContactNotes(contactId: string): Promise<GhlNote[]> {
+  const d = await ghl(`/contacts/${encodeURIComponent(contactId)}/notes`)
+  return (d.notes ?? [])
+    .map((n: any) => ({ id: n.id, body: String(n.body || ''), at: Date.parse(n.dateAdded || n.createdAt || '') || 0 }))
+    .sort((a: GhlNote, b: GhlNote) => b.at - a.at)
+}
+export async function updateContactNote(contactId: string, noteId: string, body: string) {
+  return ghl(`/contacts/${encodeURIComponent(contactId)}/notes/${encodeURIComponent(noteId)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ body }),
+  })
+}
