@@ -1,7 +1,6 @@
 import 'server-only'
 import { supabase, supabaseConfigured } from './supabase'
 import { listPaidOrders, getOrderItems, getContact, getInboundSince, type PaidOrder } from './ghl'
-import { DEFAULT_EVENT } from './attendees'
 
 // ============================================================
 // Multi-ticket buyers: someone who bought 2+ tickets (one order with quantity 2+,
@@ -78,8 +77,13 @@ export async function scanMultiBuyers(): Promise<ScanResult> {
     a.tickets += qty; a.orders += 1; if (o.createdAt > a.last) a.last = o.createdAt
     agg.set(key, a)
   }
-  // Only this event (or orders whose date could not be read), and only 2+ tickets.
-  const multi = [...agg.values()].filter(a => a.tickets > 1 && (a.event === DEFAULT_EVENT || a.event.includes('unknown')))
+  // Every upcoming workshop date (17 Jan, 31 Jan, …) or orders whose date could not be read, and only 2+ tickets.
+  const today = Date.now() - 86_400_000
+  const upcoming = (ev: string) => {
+    const m = ev.match(/(\d{1,2}) ([A-Za-z]{3}) (\d{4})/)
+    return !m || Date.parse(`${m[1]} ${m[2]} ${m[3]} 23:59 UTC`) >= today
+  }
+  const multi = [...agg.values()].filter(a => a.tickets > 1 && upcoming(a.event))
 
   let added = 0
   for (const a of multi) {
