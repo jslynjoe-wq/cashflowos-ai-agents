@@ -32,7 +32,7 @@ export default async function Requests({ searchParams }: { searchParams: Promise
   return (
     <>
       <h1 className="ph">Doc Requests 🧾</h1>
-      <p className="cap">Invoice, receipt and quotation requests from paid students in your GHL chats (last 30 days).</p>
+      <p className="cap">Invoice, receipt and quotation requests from paid students in your GHL chats (last 30 days). HRDC claims and invoices are cleared every Monday.</p>
       {msg ? <div className="banner">{msg}</div> : null}
 
       <div className="grid">
