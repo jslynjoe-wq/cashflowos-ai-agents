@@ -277,3 +277,47 @@ export async function updateContactNote(contactId: string, noteId: string, body:
     body: JSON.stringify({ body }),
   })
 }
+
+// ---------- Chats assigned to me (the AI bot hands them over to a human) ----------
+export type AssignedChat = {
+  convoId: string
+  contactId: string
+  name: string
+  phone: string | null
+  email: string | null
+  tags: string[]
+  lastMessageDate: number
+  lastInboundWa: number | null
+  lastDirection: 'inbound' | 'outbound' | null
+  lastBody: string
+  unread: number
+}
+export async function getAssignedChats(sinceMs: number): Promise<AssignedChat[]> {
+  const out: AssignedChat[] = []
+  let after = ''
+  for (let page = 0; page < 6; page++) {
+    const q = new URLSearchParams({ locationId: LOCATION_ID(), assignedTo: MY_USER_ID(), limit: '100', sortBy: 'last_message_date', sort: 'desc' })
+    const data = await ghl(`/conversations/search?${q}${after}`)
+    const items: any[] = data.conversations ?? []
+    let stop = false
+    for (const c of items) {
+      const at = Number(c.lastMessageDate || 0)
+      if (at && at < sinceMs) { stop = true; break }
+      if (!c.contactId || !c.id) continue
+      out.push({
+        convoId: c.id, contactId: c.contactId,
+        name: c.contactName || c.fullName || [c.firstName, c.lastName].filter(Boolean).join(' ') || c.phone || 'Unnamed',
+        phone: c.phone ?? null, email: c.email ?? null, tags: Array.isArray(c.tags) ? c.tags : [],
+        lastMessageDate: at,
+        lastInboundWa: c.lastInboundWhatsappMessageDate ? Number(c.lastInboundWhatsappMessageDate) : null,
+        lastDirection: c.lastMessageDirection === 'inbound' || c.lastMessageDirection === 'outbound' ? c.lastMessageDirection : null,
+        lastBody: String(c.lastMessageBody || '').slice(0, 200),
+        unread: Number(c.unreadCount || 0),
+      })
+    }
+    const last = items[items.length - 1]
+    if (stop || items.length < 100 || !last?.sort?.[0]) break
+    after = `&startAfterDate=${last.sort[0]}`
+  }
+  return out
+}

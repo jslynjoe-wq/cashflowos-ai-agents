@@ -245,6 +245,11 @@ function buildBrief(
     ...due.map((r) => `• ${esc(r.title)}${r.due_date! < myt.date ? ' <b>(overdue)</b>' : ''}`),
     `• 📞 Call Telegram top 10 Owners / HODs at <b>11:00 AM</b> &amp; <b>2:00 PM</b>`,
   ]
+  const handover = rows.filter((r) => r.category === 'handover' && r.status !== 'Done')
+  if (handover.length) {
+    const live = handover.filter((r) => r.meta?.last_inbound_wa && Date.now() - Number(r.meta.last_inbound_wa) < 86_400_000).length
+    taskLines.push(`• 🤝 <b>${handover.length}</b> handed-over chat${handover.length === 1 ? '' : 's'} to handle${live ? ` (${live} still open to reply)` : ''}`)
+  }
   if (myt.weekday === 1) taskLines.push(`• 🧾 <b>Monday:</b> clear invoices + HRDC claims`)
   parts.push(`✅ <b>Today</b>\n${taskLines.join('\n')}`)
 
