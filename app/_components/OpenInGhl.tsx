@@ -8,7 +8,7 @@ export default function OpenInGhl({ contactId, message, location }: { contactId?
   return (
     <>
       {url && <a className="btn sm" href={url} target="_blank" rel="noreferrer">Open in GHL</a>}
-      <button
+      {message && <button
         className="btn sm ghost"
         type="button"
         onClick={async () => {
@@ -16,7 +16,7 @@ export default function OpenInGhl({ contactId, message, location }: { contactId?
         }}
       >
         {copied ? 'Copied ✓' : 'Copy message'}
-      </button>
+      </button>}
     </>
   )
 }
