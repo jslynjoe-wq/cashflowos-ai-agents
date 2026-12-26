@@ -47,7 +47,7 @@ const BRIEF_KEY = 'morning-brief'
 // Today's date + weekday in Malaysia (the server clock is UTC).
 const MYT = () => {
   const d = new Date(Date.now() + 8 * 3_600_000)
-  return { date: d.toISOString().slice(0, 10), weekday: d.getUTCDay() } // 5 = Friday
+  return { date: d.toISOString().slice(0, 10), weekday: d.getUTCDay() } // 1 = Monday
 }
 
 // Did a brief already go out today (MYT)?
@@ -238,14 +238,14 @@ function buildBrief(
         : ''),
   )
 
-  // ✅ Tasks — due today/overdue, the daily rhythm, Friday admin.
+  // ✅ Tasks — due today/overdue, the daily rhythm, Monday admin.
   const open = rows.filter((r) => r.category === 'task' && (r.status || '').toLowerCase() !== 'done')
   const due = open.filter((r) => r.due_date && r.due_date <= myt.date)
   const taskLines = [
     ...due.map((r) => `• ${esc(r.title)}${r.due_date! < myt.date ? ' <b>(overdue)</b>' : ''}`),
     `• 📞 Call Telegram top 10 Owners / HODs at <b>11:00 AM</b> &amp; <b>2:00 PM</b>`,
   ]
-  if (myt.weekday === 5) taskLines.push(`• 🧾 <b>Friday:</b> clear invoices + HRDC claims`)
+  if (myt.weekday === 1) taskLines.push(`• 🧾 <b>Monday:</b> clear invoices + HRDC claims`)
   parts.push(`✅ <b>Today</b>\n${taskLines.join('\n')}`)
 
   // 📊 Pipeline snapshot.
