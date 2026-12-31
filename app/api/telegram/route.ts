@@ -15,7 +15,7 @@ import { BOT_ACTION_TOOLS, ACTION_TOOL_NAMES, runBotAction } from '@/lib/bot-act
 import { SCHEDULED } from '@/agents/registry'
 import { TEAM, DEPARTMENTS, LEADER } from '@/agents/team-meta'
 import { runTeamAgent } from '@/agents/team'
-import { handleScreenshot, handleShotButton } from '@/lib/screenshot-bot'
+import { handleScreenshot, handleShotCallback } from '@/lib/screenshot-bot'
 import { setSetting } from '@/lib/settings'
 import { jarvisIdentity, jarvisName } from '@/jarvis/config'
 import { logRun } from '@/lib/runs'
@@ -134,10 +134,11 @@ async function handleCallback(cb: any): Promise<Response> {
   }
 
   if (data.startsWith('shot:')) {
-    const [, idS, kind] = data.split(':')
-    await answerCallbackQuery(cbId, 'Adding…')
-    if (chatId && messageId) await editMessageReplyMarkup(chatId, messageId)
-    if (chatId) await sendMessage(chatId, await handleShotButton(Number(idS), kind))
+    const [, idS, action, arg] = data.split(':')
+    const r = await handleShotCallback(Number(idS), action, arg)
+    await answerCallbackQuery(cbId, r.toast)
+    if (r.keyboard !== undefined && chatId && messageId) await editMessageReplyMarkup(chatId, messageId, r.keyboard ?? undefined)
+    if (r.reply && chatId) await sendMessage(chatId, r.reply)
     return Response.json({ ok: true })
   }
 
